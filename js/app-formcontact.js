@@ -928,7 +928,10 @@ function fcEmployerContributions(employer) {
 //  - Sin empleador activo → dudoso; se muestra el último aporte (de cualquier empleador).
 //  - Empleador activo con 0 o 1 aporte → no potable.
 //  - Empleador activo con último aporte hace más de 3 meses → dudoso.
-//  - Si no → potable: «Cliente tiene empleador activo y 4 aportes, último aporte agosto/26 hace 3 meses».
+//  - Meses contados (columna de aporte continuo de IPS) de 6 o menos → dudoso.
+//  - Si no → potable: «Cliente tiene empleador activo, 75 aportes, 8 meses contados,
+//    último aporte agosto/26 hace 3 meses».
+const FC_MIN_COUNTED_MONTHS = 6;
 function fcIpsViability(record) {
   const employers = Array.isArray(record?.empleadores) ? record.empleadores : [];
   if (!employers.length) return { ok: false, text: 'No potable: está en IPS pero sin empleadores' };
@@ -943,10 +946,15 @@ function fcIpsViability(record) {
   const count = fcEmployerContributions(employer);
   const { text: lastText, monthsAgo } = fcDescribeLastContribution(fcLastContribution([employer]));
   const others = active.length > 1 ? ` (tiene ${active.length} empleadores activos; se toma el más reciente)` : '';
-  const summary = `empleador activo y ${count} ${count === 1 ? 'aporte' : 'aportes'}${lastText ? `, ${lastText}` : ''}${others}`;
+  const counted = Number(employer?.ultimo_mes_aporte_continuo || 0);
+  const summary = `empleador activo, ${count} ${count === 1 ? 'aporte' : 'aportes'}, `
+    + `${counted} ${counted === 1 ? 'mes contado' : 'meses contados'}${lastText ? `, ${lastText}` : ''}${others}`;
 
   if (count <= 1) return { ok: false, text: `No potable: cliente tiene ${summary}` };
   if (monthsAgo !== null && monthsAgo > 3) return { ok: false, text: `Dudoso: cliente tiene ${summary}` };
+  if (counted <= FC_MIN_COUNTED_MONTHS) {
+    return { ok: false, text: `Dudoso: cliente tiene ${summary} (necesita más de ${FC_MIN_COUNTED_MONTHS} meses contados)` };
+  }
   return { ok: true, text: `Cliente tiene ${summary}` };
 }
 

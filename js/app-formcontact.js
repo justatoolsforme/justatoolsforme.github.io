@@ -887,30 +887,67 @@ function fcPickIpsEmployer(record) {
   return active[0] || record?.ultimo_empleador || employers[0] || {};
 }
 
-// Clasifica si el cliente es viable según IPS (sin aportes / 1 aporte / sin empleador activo).
-// Reglas validadas con la prueba realista (nov/2026):
-//  - 0 o 1 aporte, o sin empleadores → no potable.
-//  - Sin empleador activo → dudoso; se muestra el último aporte para decidir
-//    (p. ej. «último aporte ENERO/2021, hace 70 meses» vs. «AGOSTO/2026, hace 3»).
-//  - Empleador activo con último aporte reciente (≤ 3 meses) → potable.
-function fcIpsViability(record) {
-  const resumen = record?.resumen || {};
-  const meses = Number(resumen.total_meses_aportados_reportados || 0);
-  const activos = Number(resumen.cantidad_empleadores_activos || 0);
-  const last = record?.ultimo_periodo_registrado;
-  let lastText = '';
-  let monthsAgo = null;
-  if (last?.anio && last?.mes) {
-    const now = new Date();
-    monthsAgo = (now.getFullYear() * 12 + now.getMonth() + 1) - (Number(last.anio) * 12 + Number(last.mes));
-    lastText = `último aporte ${last.nombre_mes || last.mes}/${last.anio}${monthsAgo > 0 ? `, hace ${monthsAgo} ${monthsAgo === 1 ? 'mes' : 'meses'}` : ''}`;
+const FC_MONTH_NAMES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+  'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+// Último período con aporte de un empleador (excluye ENTRADA/SALIDA, que son
+// movimientos laborales y no aportes).
+function fcLastContribution(employers) {
+  let best = null;
+  for (const employer of employers) {
+    for (const p of Array.isArray(employer?.periodos_registrados) ? employer.periodos_registrados : []) {
+      if (p?.es_movimiento_laboral || !p?.anio || !p?.mes) continue;
+      if (!best || p.anio * 12 + p.mes > best.anio * 12 + best.mes) best = p;
+    }
   }
-  if (!resumen.tiene_empleadores) return { ok: false, text: 'No potable: está en IPS pero sin empleadores' };
-  if (meses === 0) return { ok: false, text: 'No potable: 0 aportes en IPS' };
-  if (meses === 1) return { ok: false, text: 'No potable: sólo 1 aporte en IPS' };
-  if (!activos) return { ok: false, text: `Dudoso: ${meses} aportes, sin empleador activo${lastText ? ` (${lastText})` : ''}` };
-  if (monthsAgo !== null && monthsAgo > 3) return { ok: false, text: `Dudoso: empleador activo pero ${lastText}` };
-  return { ok: true, text: `${meses} aportes · empleador activo${lastText ? ` · ${lastText}` : ''}` };
+  return best;
+}
+
+// «último aporte agosto/26 hace 3 meses» y los meses transcurridos.
+function fcDescribeLastContribution(period) {
+  if (!period) return { text: '', monthsAgo: null };
+  const now = new Date();
+  const monthsAgo = (now.getFullYear() * 12 + now.getMonth() + 1) - (Number(period.anio) * 12 + Number(period.mes));
+  const month = FC_MONTH_NAMES[Number(period.mes) - 1] || String(period.nombre_mes || period.mes).toLowerCase();
+  const ago = monthsAgo <= 0 ? 'este mes' : `hace ${monthsAgo} ${monthsAgo === 1 ? 'mes' : 'meses'}`;
+  return { text: `último aporte ${month}/${String(period.anio).slice(-2)} ${ago}`, monthsAgo };
+}
+
+// Aportes de un empleador: la columna «meses aportados» de IPS; si viene en 0,
+// se cuentan los períodos marcados NORMAL.
+function fcEmployerContributions(employer) {
+  const months = Number(employer?.meses_aportados || 0);
+  if (months > 0) return months;
+  const periods = Array.isArray(employer?.periodos_registrados) ? employer.periodos_registrados : [];
+  return periods.filter(p => p?.es_aporte_confirmado).length;
+}
+
+// Clasifica si el cliente es viable según IPS, mirando SÓLO el empleador activo
+// (el mismo que se usa para Empresa e ID empleador):
+//  - Sin empleadores → no potable.
+//  - Sin empleador activo → dudoso; se muestra el último aporte (de cualquier empleador).
+//  - Empleador activo con 0 o 1 aporte → no potable.
+//  - Empleador activo con último aporte hace más de 3 meses → dudoso.
+//  - Si no → potable: «Cliente tiene empleador activo y 4 aportes, último aporte agosto/26 hace 3 meses».
+function fcIpsViability(record) {
+  const employers = Array.isArray(record?.empleadores) ? record.empleadores : [];
+  if (!employers.length) return { ok: false, text: 'No potable: está en IPS pero sin empleadores' };
+
+  const active = employers.filter(item => item?.activo);
+  if (!active.length) {
+    const { text } = fcDescribeLastContribution(fcLastContribution(employers) || record?.ultimo_periodo_registrado);
+    return { ok: false, text: `Dudoso: cliente sin empleador activo${text ? `, ${text}` : ', sin aportes registrados'}` };
+  }
+
+  const employer = fcPickIpsEmployer(record);
+  const count = fcEmployerContributions(employer);
+  const { text: lastText, monthsAgo } = fcDescribeLastContribution(fcLastContribution([employer]));
+  const others = active.length > 1 ? ` (tiene ${active.length} empleadores activos; se toma el más reciente)` : '';
+  const summary = `empleador activo y ${count} ${count === 1 ? 'aporte' : 'aportes'}${lastText ? `, ${lastText}` : ''}${others}`;
+
+  if (count <= 1) return { ok: false, text: `No potable: cliente tiene ${summary}` };
+  if (monthsAgo !== null && monthsAgo > 3) return { ok: false, text: `Dudoso: cliente tiene ${summary}` };
+  return { ok: true, text: `Cliente tiene ${summary}` };
 }
 
 // IPS responde 503 con retry_after cuando está caído (se restablece en ~1 min).

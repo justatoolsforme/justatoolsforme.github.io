@@ -18,7 +18,11 @@ const FC_FIELD_IDS = [
   'fc-empresa', 'fc-cargo', 'fc-salario',
   'fc-ciudad-l', 'fc-barrio-l', 'fc-direccion-l', 'fc-lineabaja',
   'fc-referencias', 'fc-monto', 'fc-plazo', 'fc-etapa',
-  'fc-cecot', 'fc-idempleador', 'fc-codempleador'
+  'fc-cecot', 'fc-idempleador', 'fc-codempleador',
+  // Ocultos (JSON): estado por entidad (sin observar / potable / no potable +
+  // comentario) y perfil IPS/nómina de la última búsqueda. Viajan con el cliente
+  // al servidor como cualquier otro campo. Ver js/app-entity-status.js.
+  'fc-entidades-estado', 'fc-ipsresumen'
 ];
 
 const STAGES = ['EN_PROCESO', 'APROBADO', 'OFERTA_REALIZADA', 'NUEVOS', 'RECHAZADOS'];
@@ -30,7 +34,7 @@ const STAGE_LABEL = {
   RECHAZADOS:       'RECHAZADOS',
 };
 
-const FC_IGNORED_MEANINGFUL_FIELDS = new Set(['fc-etapa', 'fc-origen']);
+const FC_IGNORED_MEANINGFUL_FIELDS = new Set(['fc-etapa', 'fc-origen', 'fc-ipsresumen']);
 
 let fc_activeClientId = null;
 let fc_isDirty = false;
@@ -235,6 +239,9 @@ function formWrite(data) {
   document.querySelectorAll('input[name="entidad"]').forEach(cb => {
     cb.checked = ents.includes(cb.value);
   });
+  // El estado de 3 valores manda sobre las casillas (clientes viejos sólo tienen
+  // _entidades: se interpretan como «potable»).
+  if (typeof fcRenderEntityStates === 'function') fcRenderEntityStates({ legacyChecked: ents });
 }
 
 function formClear() {
@@ -245,6 +252,7 @@ function formClear() {
     else el.value = '';
   });
   document.querySelectorAll('input[name="entidad"]').forEach(cb => cb.checked = false);
+  if (typeof fcRenderEntityStates === 'function') fcRenderEntityStates();
   const urlOut  = document.getElementById('fc-urlboletas');
   const openBtn = document.getElementById('fc-openurl');
   const copyBtn = document.getElementById('fc-copyurl');
@@ -960,6 +968,47 @@ function fcIpsViability(record) {
   return { ok: true, code: 'IPS_ACTIVO', text: `Cliente tiene ${summary}` };
 }
 
+// ── Perfil de la última búsqueda (campo oculto fc-ipsresumen) ─────────────────
+// Resumen compacto de lo que dijeron IPS y la nómina, guardado con el cliente para
+// que las sugerencias por entidad (js/app-entity-status.js) funcionen al reabrirlo
+// sin volver a consultar. Formato (JSON):
+//   { at, ips: null | { activo, aportes, contados, ultimo: 'AAAA-MM', codigo },
+//         nomina: null | { entidad, cargo } }
+// `null` = se consultó y no figura; clave ausente = no se consultó.
+function fcIpsProfile(record) {
+  const employers = Array.isArray(record?.empleadores) ? record.empleadores : [];
+  const active = employers.filter(item => item?.activo);
+  const employer = fcPickIpsEmployer(record);
+  const last = fcLastContribution(active.length ? [employer] : employers);
+  return {
+    activo: active.length > 0,
+    aportes: active.length ? fcEmployerContributions(employer) : 0,
+    contados: active.length ? Number(employer?.ultimo_mes_aporte_continuo || 0) : 0,
+    ultimo: last ? `${last.anio}-${String(last.mes).padStart(2, '0')}` : '',
+    codigo: fcIpsViability(record).code
+  };
+}
+
+function fcParseLookupProfile(value) {
+  try {
+    const parsed = JSON.parse(value || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+// Mezcla `patch` en el perfil (JSON) y devuelve el JSON nuevo. Puro: lo usa
+// también la verificación masiva sobre clientes que no están en el formulario.
+function fcMergeLookupProfile(value, patch) {
+  return JSON.stringify({ ...fcParseLookupProfile(value), ...patch, at: new Date().toISOString() });
+}
+
+function fcUpdateLookupProfile(patch) {
+  const el = document.getElementById('fc-ipsresumen');
+  if (el) el.value = fcMergeLookupProfile(el.value, patch);
+}
+
 // IPS responde 503 con retry_after cuando está caído (se restablece en ~1 min).
 function fcRetryAfterSeconds(error) {
   const match = String(error?.message || '').match(/"retry_after"\s*:\s*(\d+)/);
@@ -1197,11 +1246,17 @@ async function fcSearchByCedula(cedula, { ipsRetry = 0 } = {}) {
         showToast('⚠ Nómina devolvió datos que no coinciden con la cédula', 5000);
         return;
       }
+      fcUpdateLookupProfile({ nomina: {
+        entidad: fcLookupText(funcionarios[0].entidad, funcionarios[0]['fc-empresa']),
+        cargo: fcLookupText(funcionarios[0].nombre_laboral, funcionarios[0]['fc-cargo'])
+      } });
       fcApplyLookupRecord(funcionarios[0], 'funcionarios', cedula);
       inNomina = true;
       nominaRecord = funcionarios[0];
       // La nómina no trae CECOT ni ID de empleador: se completan con IPS.
     }
+
+    if (!funcionarios.length && !funcionariosError) fcUpdateLookupProfile({ nomina: null });
 
     let ipsRecords = fcGetCachedIpsRecords(cedula);
     if (ipsRecords === null) {
@@ -1273,6 +1328,7 @@ async function fcSearchByCedula(cedula, { ipsRetry = 0 } = {}) {
         showToast('✓ Encontrado en nómina; ⚠ IPS devuelve otra persona para esta cédula: no se aplicó su CECOT ni empleador', 9000);
         return;
       }
+      fcUpdateLookupProfile({ ips: fcIpsProfile(ipsRecords[0]) });
       const filled = fcApplyLookupRecord(ipsRecords[0], 'ips', cedula);
       const employerNote = fcEnsureEmployerId(ipsRecords[0]);
       const viability = fcIpsViability(ipsRecords[0]);
@@ -1286,6 +1342,8 @@ async function fcSearchByCedula(cedula, { ipsRetry = 0 } = {}) {
       return;
     }
 
+    fcUpdateLookupProfile({ ips: null });
+    fcSaveData();
     if (inNomina) {
       showToast('✓ Encontrado en nómina; datos completados (no figura en IPS: sin CECOT)', 7000);
       return;
@@ -1442,6 +1500,7 @@ function updateAgeInfo() {
   }
   fechaEl.value = raw;
   
+  fcSetAgeAlert(false);
   if (!raw || !raw.trim()) { span.textContent = ''; return; }
   let dob = parseDateDMY(raw);
   let usedFallback = false;
@@ -1480,7 +1539,13 @@ function updateAgeInfo() {
   }
 
   
-  const ageText = `Edad: ${years} años`;
+  // Menos de 19 años y 6 meses (234 meses cumplidos) → edad en rojo.
+  let ageMonths = years * 12 + (now.getMonth() - dob.getMonth());
+  if (now.getDate() < dob.getDate()) ageMonths -= 1;
+  ageMonths = Math.max(ageMonths, years * 12);
+  const tooYoung = ageMonths < FC_MIN_AGE_MONTHS;
+  fcSetAgeAlert(tooYoung);
+  const ageText = `Edad: ${years} años${tooYoung ? ' (menor de 19 años y 6 meses)' : ''}`;
   if (now < target) {
     const more = `Faltan ${monthsLeft} meses para 20 — ${daysLeft} días — ${hoursLeft} horas`;
     span.textContent = usedFallback ? `${ageText} — ${more}` : `${raw} — ${ageText} — ${more}`;
@@ -1491,6 +1556,30 @@ function updateAgeInfo() {
 
 fechaEl?.addEventListener('input', () => updateAgeInfo());
 fechaEl?.addEventListener('change', () => updateAgeInfo());
+
+// 19 años y 6 meses: por debajo, la edad se marca en rojo (TUFI acepta hasta ahí).
+const FC_MIN_AGE_MONTHS = 19 * 12 + 6;
+
+function fcSetAgeAlert(on) {
+  document.getElementById('fc-age-info')?.classList.toggle('age-alert', on);
+  fechaEl?.classList.toggle('age-alert-input', on);
+}
+
+// La fecha a veces se carga por caminos que no recalculan la edad (cliente
+// cargado al escribir la cédula, sincronización, borrador al abrir la página…).
+// Se revisa cada 3 s; no se toca mientras se está escribiendo la fecha (tecleo
+// en los últimos 2,5 s), aunque el campo conserve el foco.
+let fcLastAgeKey = '';
+let fcAgeLastTypingAt = 0;
+fechaEl?.addEventListener('keydown', () => { fcAgeLastTypingAt = Date.now(); });
+setInterval(() => {
+  if (!fechaEl || Date.now() - fcAgeLastTypingAt < 2500) return;
+  // Clave: fecha + día actual (la edad también cambia al pasar la medianoche).
+  const key = `${fechaEl.value}|${new Date().toDateString()}|${document.getElementById('fc-age-info')?.textContent || ''}`;
+  if (key === fcLastAgeKey) return;
+  try { updateAgeInfo(); } catch (error) { console.warn('[FC] No se pudo actualizar la edad:', error); }
+  fcLastAgeKey = `${fechaEl.value}|${new Date().toDateString()}|${document.getElementById('fc-age-info')?.textContent || ''}`;
+}, 3000);
 
 
 function normalizeForCompare(s) {
@@ -1561,6 +1650,10 @@ const FC_ENTITY_RULES = {
       anyCity: true
     },
     TKING: {
+      anyCity: true
+    },
+    // FIC: aún sin criterios en Referencias → disponible en todo el país.
+    FIC: {
       anyCity: true
     }
   }
@@ -1840,6 +1933,7 @@ function applyEntityAvailabilityRules() {
     cb.closest('label')?.classList.toggle('entity-disabled', !enabled);
   });
   fcApplyEntityCityMarks(map);
+  if (typeof fcRenderEntityStates === 'function') fcRenderEntityStates();
 }
 
 // Rojo = bloqueada por ciudad (hover: motivo); verde = Market habilitado en el interior.

@@ -274,8 +274,48 @@
             <span class="entity-check-name">MARKET</span>
             <span class="entity-info-btn" data-info="Puede de 17 años, con buena calificación financiera.">ℹ</span>
           </label>
+          <label class="entity-check">
+            <input type="checkbox" id="ent-fic" name="entidad" value="FIC">
+            <span class="entity-check-box"></span>
+            <span class="entity-check-name">FIC</span>
+            <span class="entity-info-btn" data-info="Entidad nueva: todavía sin criterios cargados en Referencias. Revisar con el grupo.">ℹ</span>
+          </label>
         </div>
+        <!-- Estado por entidad (JSON) y perfil IPS/nómina: se guardan con el cliente. -->
+        <input type="hidden" id="fc-entidades-estado">
+        <input type="hidden" id="fc-ipsresumen">
         <div class="entity-tooltip" id="entityTooltip" style="display:none"></div>
+
+        <!-- Modal de estado de una entidad (se abre al pulsar su botón). -->
+        <dialog class="entity-status-dialog" id="entity-status-dialog" aria-labelledby="esd-title">
+          <div class="esd-form">
+            <div class="esd-head">
+              <h3 id="esd-title">Entidad</h3>
+              <button type="button" class="esd-close" data-esd-cancel aria-label="Cerrar">✕</button>
+            </div>
+            <div class="esd-warning" id="esd-warning" hidden></div>
+            <div class="esd-suggestion" id="esd-suggestion" data-verdict="revisar">
+              <div class="esd-suggestion-head">
+                <span>Sugerencia automática: <strong id="esd-verdict">Revisar</strong></span>
+                <button type="button" class="btn small" id="esd-apply">Usar sugerencia</button>
+              </div>
+              <ul id="esd-reasons"></ul>
+            </div>
+            <fieldset class="esd-states">
+              <legend>Estado</legend>
+              <label class="esd-state" data-state="sin"><input type="radio" name="esd-state" value="sin"> Sin observar</label>
+              <label class="esd-state" data-state="potable"><input type="radio" name="esd-state" value="potable"> Potable</label>
+              <label class="esd-state" data-state="no_potable"><input type="radio" name="esd-state" value="no_potable"> No potable</label>
+            </fieldset>
+            <label class="esd-comment-label" for="esd-comment">Comentario</label>
+            <textarea id="esd-comment" rows="3" maxlength="500" placeholder="Ej: falta liquidación de marzo, consultar con el grupo…"></textarea>
+            <div class="esd-meta" id="esd-meta"></div>
+            <div class="esd-actions">
+              <button type="button" class="btn btn-ghost" data-esd-cancel>Cancelar</button>
+              <button type="button" class="btn btn-primary" id="esd-save">Guardar</button>
+            </div>
+          </div>
+        </dialog>
       </div>
 
       <!-- CECOT / ID EMPLEADOR -->
@@ -1406,6 +1446,7 @@
 <script src="js/app-entity-cities.js"></script>
 <script src="js/app-client-store.js"></script>
 <script src="js/app-formcontact.js"></script>
+<script src="js/app-entity-status.js"></script>
 <script src="js/app-formcontact-export.js"></script>
 <script src="js/app-client-search.js"></script>
 <script src="js/app-pdf-utils.js"></script>

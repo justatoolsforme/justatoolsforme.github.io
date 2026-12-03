@@ -2408,3 +2408,51 @@ a.ref-card:hover .ref-arrow { color: var(--accent); }
 .bulk-table td.bulk-name { width: 130px; }
 .bulk-check-force { display: flex; gap: 6px; align-items: center; margin: 0 0 8px; font-size: 12.5px; color: var(--text-secondary); }
 .bulk-table td.bulk-date { width: 70px; white-space: nowrap; color: var(--text-muted); font-size: 11.5px; }
+
+/* ── Estado por entidad (3 estados) ───────────────────────────────────────────
+   Sólo cambia la casilla: marcada = potable (como siempre), ✕ roja = no potable,
+   vacía = sin observar. Un punto indica que hay comentario. */
+.entity-check.entity-state-no .entity-check-box { border-color: #d93025; background: #fff; }
+.entity-check.entity-state-no .entity-check-box::after {
+  content: '✕'; display: block; width: auto; height: auto; border: 0; transform: none; background: none;
+  color: #d93025; font-size: 11px; font-weight: 800; line-height: 1;
+}
+.entity-check.entity-has-comment .entity-check-box { position: relative; }
+.entity-check.entity-has-comment .entity-check-box::before {
+  content: ''; position: absolute; top: -4px; right: -4px; width: 6px; height: 6px;
+  border-radius: 50%; background: #1a73e8; box-shadow: 0 0 0 1.5px #fff;
+}
+.entity-check[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.entity-status-dialog { border: 0; border-radius: 12px; padding: 0; width: min(440px, calc(100vw - 24px));
+  box-shadow: 0 24px 60px rgba(0,0,0,.28); color: var(--text-primary); }
+.entity-status-dialog::backdrop { background: rgba(15, 16, 22, .45); }
+.esd-form { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.esd-head { display: flex; align-items: center; justify-content: space-between; }
+.esd-head h3 { margin: 0; font-size: 16px; }
+.esd-close { border: 0; background: none; font-size: 16px; cursor: pointer; color: var(--text-secondary); }
+.esd-warning { font-size: 12.5px; background: #fdecea; color: #a50e0e; border-radius: 8px; padding: 8px 10px; }
+.esd-suggestion { border-radius: 8px; padding: 8px 10px; font-size: 12.5px; border: 1px solid var(--border); background: #f6f6f4; }
+.esd-suggestion[data-verdict="potable"] { background: #e6f4ea; border-color: #b7dfc3; }
+.esd-suggestion[data-verdict="no_potable"] { background: #fdecea; border-color: #f3b8b2; }
+.esd-suggestion[data-verdict="revisar"] { background: #fff6dd; border-color: #f0d896; }
+.esd-suggestion-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.esd-suggestion ul { margin: 6px 0 0; padding-left: 4px; list-style: none; color: var(--text-secondary); line-height: 1.5; }
+.esd-states { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.esd-states legend { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; padding: 0; }
+.esd-state { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 6px; border-radius: 8px;
+  border: 1.5px solid var(--border); font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: center; }
+.esd-state input { margin: 0; }
+.esd-state.is-selected[data-state="sin"] { border-color: #9aa0a6; background: #f1f3f4; }
+.esd-state.is-selected[data-state="potable"] { border-color: #1e8e3e; background: #e6f4ea; color: #137333; }
+.esd-state.is-selected[data-state="no_potable"] { border-color: #d93025; background: #fdecea; color: #a50e0e; }
+.esd-comment-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+#esd-comment { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font: inherit; font-size: 13px; resize: vertical; }
+.esd-meta { font-size: 11.5px; color: var(--text-muted); min-height: 14px; }
+.esd-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.esd-suggestion [hidden], .esd-form [hidden] { display: none !important; }
+
+/* ── Edad: menor de 19 años y 6 meses en rojo ─────────────────────────────── */
+#fc-age-info.age-alert { color: #c5221f; font-weight: 700; }
+#fc-fechanac.age-alert-input { border-color: #d93025 !important; background: #fdecea; color: #a50e0e; }
+.entity-status-dialog { margin: auto; inset: 0; max-height: calc(100vh - 24px); overflow: auto; }

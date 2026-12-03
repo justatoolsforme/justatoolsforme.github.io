@@ -273,19 +273,27 @@
     const viability = ips ? fcIpsViability(ips) : null;
     const name = personName(nomina, ips);
 
+    // Perfil para las sugerencias por entidad (mismo formato que el formulario).
+    const profile = {};
+    if (!nominaError) profile.nomina = nomina ? {
+      entidad: fcLookupText(nomina.entidad, nomina['fc-empresa']),
+      cargo: fcLookupText(nomina.nombre_laboral, nomina['fc-cargo'])
+    } : null;
+    if (!ipsError && samePerson) profile.ips = ips ? fcIpsProfile(ips) : null;
+
     if (nomina) {
       const entity = fcLookupText(nomina.entidad, nomina['fc-empresa']);
       const ipsNote = ipsError ? 'IPS no respondió (sin CECOT)'
         : !samePerson ? 'IPS devuelve otra persona con esta cédula (no se usó)'
           : viability ? `IPS: ${viability.text}`
             : 'no figura en IPS (sin CECOT)';
-      return { code: 'FUNCIONARIO', detail: `En nómina${entity ? ` (${entity})` : ''} · ${ipsNote}`, name, nomina, ips };
+      return { code: 'FUNCIONARIO', detail: `En nómina${entity ? ` (${entity})` : ''} · ${ipsNote}`, name, nomina, ips, profile };
     }
-    if (viability) return { code: viability.code, detail: viability.text, name, nomina, ips };
+    if (viability) return { code: viability.code, detail: viability.text, name, nomina, ips, profile };
     return {
       code: 'NO_IPSNOMINA',
       detail: nominaError ? 'No figura en IPS (no se pudo verificar la nómina)' : 'No está en nómina ni en IPS',
-      name, nomina, ips
+      name, nomina, ips, profile
     };
   }
 
@@ -322,6 +330,11 @@
     Object.entries(fields).forEach(([key, value]) => {
       if (!String(client[key] || '').trim()) { client[key] = value; changed = true; }
     });
+    // El perfil IPS/nómina sí se actualiza siempre: es el dato más reciente.
+    if (outcome.profile && Object.keys(outcome.profile).length) {
+      client['fc-ipsresumen'] = fcMergeLookupProfile(client['fc-ipsresumen'], outcome.profile);
+      changed = true;
+    }
 
     // ID de empleador: si IPS no lo trajo, el de otro cliente con el mismo
     // código/empresa (misma regla que el formulario).

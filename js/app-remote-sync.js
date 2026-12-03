@@ -771,6 +771,32 @@ async function remoteSyncClients(clients, onRetry) {
   }
 }
 
+// ── Lista de verificación masiva (/checks) ─────────────────────────────────
+// El servidor guarda la última verificación de cada cédula (etiqueta + resumen)
+// para recuperar la lista desde cualquier equipo y no repetir consultas a IPS.
+const REMOTE_CHECKS_BATCH = 200; // máximo que acepta POST /checks por petición
+
+async function remoteFetchChecks() {
+  const cfg = remoteLoadConfig();
+  if (!cfg?.enabled) throw new Error('remote_not_enabled');
+  const payload = await fetchJson((cfg.endpoints && cfg.endpoints.checks) || '/checks');
+  return Array.isArray(payload?.checks) ? payload.checks : [];
+}
+
+/** Guarda resultados en el servidor. Devuelve cuántos se guardaron/actualizaron. */
+async function remoteSaveChecks(checks) {
+  const cfg = remoteLoadConfig();
+  if (!cfg?.enabled) throw new Error('remote_not_enabled');
+  const path = (cfg.endpoints && cfg.endpoints.checks) || '/checks';
+  const list = Array.isArray(checks) ? checks : [];
+  let saved = 0;
+  for (let start = 0; start < list.length; start += REMOTE_CHECKS_BATCH) {
+    const response = await withRetry(() => sendJson(path, { checks: list.slice(start, start + REMOTE_CHECKS_BATCH) }));
+    saved += Number(response?.saved || 0);
+  }
+  return saved;
+}
+
 // Compatibilidad: sendClient ahora encola en lugar de enviar en línea.
 function remoteSendClient(client) {
   return remoteQueueClient(client);
@@ -908,6 +934,8 @@ window.RemoteSync = {
   sendClient: remoteSendClient,
   queueClient: remoteQueueClient,
   syncClients: remoteSyncClients,
+  fetchChecks: remoteFetchChecks,
+  saveChecks: remoteSaveChecks,
   renderRejected: renderRejectedClients,
   searchByCedula: remoteSearchByCedula,
   searchEmployerId: remoteSearchEmployerId,

@@ -658,16 +658,20 @@
             <h4 class="bulk-check-title">Verificar lista de cédulas (nómina + IPS)</h4>
             <p class="bulk-check-hint">Pega cédulas separadas por salto de línea, coma o espacio. Cada una se busca en nómina e IPS,
               se guarda como cliente (los mismos datos que la búsqueda del formulario) y se sincroniza con el servidor.
-              El servidor permite ~10 consultas IPS por minuto, así que cada cédula tarda unos 6 s. Requiere pc-home encendido.</p>
+              El servidor permite ~10 consultas IPS por minuto, así que cada cédula tarda unos 6 s. Requiere pc-home encendido.
+              La lista queda guardada en el servidor: «Obtener lista» la trae a cualquier equipo, y las cédulas verificadas
+              hace menos de 3 meses no se vuelven a consultar.</p>
             <div class="bulk-check-grid">
               <div class="bulk-check-input">
                 <textarea id="bulk-cedulas" rows="12" spellcheck="false" placeholder="1234567&#10;2345678, 3456789&#10;…"></textarea>
                 <div class="bulk-check-count" id="bulk-input-count">0 cédulas</div>
+                <label class="bulk-check-force"><input id="bulk-force" type="checkbox"> Volver a consultar también las verificadas hace menos de 3 meses</label>
                 <div class="actions-row">
                   <button id="bulk-start" class="btn btn-primary" type="button">Verificar y guardar</button>
                   <button id="bulk-stop" class="btn" type="button" hidden>Detener</button>
                   <button id="bulk-retry" class="btn" type="button" hidden>Reintentar errores</button>
-                  <button id="bulk-clear" class="btn btn-ghost" type="button">Limpiar resultados</button>
+                  <button id="bulk-fetch" class="btn btn-secondary" type="button">Obtener lista</button>
+                  <button id="bulk-clear" class="btn btn-ghost" type="button" title="Sólo en este equipo: la lista sigue en el servidor">Limpiar vista</button>
                 </div>
                 <div class="bulk-check-progress" id="bulk-progress" aria-live="polite"></div>
               </div>

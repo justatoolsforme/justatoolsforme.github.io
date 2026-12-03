@@ -13,6 +13,14 @@
    corta de cada caso. Las cédulas que no se pudieron consultar (pc-home apagado,
    IPS caído…) van a una tercera lista amarilla para reintentarlas.
 
+   Persistencia en el servidor (GET/POST /checks):
+     - Cada resultado se envía al servidor junto con los clientes; mientras no se
+       confirme queda marcado `pending` (en localStorage) y se reintenta después.
+     - «Obtener lista» descarga la lista del servidor (la de cualquier equipo).
+     - Antes de verificar se descarga la lista y se SALTAN las cédulas verificadas
+       hace menos de RECHECK_AFTER_DAYS días (salvo que se marque «volver a
+       consultar»). Los errores y las cédulas inválidas no cuentan como verificadas.
+
    Límites a respetar:
      - La API permite ~10 consultas IPS por minuto por IP (RATE_LIMIT_REQUESTS), así
        que se espera IPS_MIN_INTERVAL_MS entre consultas y, si aun así responde 429,
@@ -34,6 +42,11 @@
   const MAX_CONSECUTIVE_ERRORS = 3;
   const SYNC_EVERY = 5;                       // clientes por envío al servidor
   const MAX_INPUT = 500;                      // tope por corrida (~55 min a 10/min)
+  const RECHECK_AFTER_DAYS = 90;              // verificaciones más nuevas se reutilizan
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  // Etiquetas que NO son un resultado de IPS/nómina: no se guardan en el servidor
+  // ni evitan volver a consultar.
+  const NOT_A_RESULT = new Set(['ERROR', 'CEDULA_INVALIDA']);
 
   // Etiquetas → grupo. `ok` = verde, `bad` = rojo, `err` = sin verificar (amarillo).
   const GROUP_BY_CODE = {
@@ -53,7 +66,9 @@
   const textarea = el('bulk-cedulas');
   if (!textarea) return; // la vista Sync no está en esta página
 
-  let results = loadResults();   // Map cédula → { cedula, code, name, detail, at }
+  // Map cédula → { cedula, code, name, detail, at, pending }. `pending` = aún no
+  // confirmado por el servidor.
+  let results = loadResults();
   let running = false;
   let stopRequested = false;
   let lastIpsAt = 0;
@@ -71,6 +86,66 @@
   function saveResults() {
     try { localStorage.setItem(RESULTS_KEY, JSON.stringify([...results.values()])); }
     catch (error) { console.warn('[BulkCheck] No se pudieron guardar los resultados:', error); }
+  }
+
+  // ¿Verificada hace menos de RECHECK_AFTER_DAYS? Entonces no se vuelve a consultar.
+  function isFresh(result) {
+    if (!result || NOT_A_RESULT.has(result.code)) return false;
+    const at = Date.parse(result.at);
+    return Number.isFinite(at) && Date.now() - at < RECHECK_AFTER_DAYS * DAY_MS;
+  }
+
+  function formatDate(iso) {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${String(date.getFullYear()).slice(-2)}`;
+  }
+
+  /* ── Sincronización de la lista con el servidor ─────────────────────────── */
+  // Incorpora la lista del servidor: por cédula gana la verificación más reciente.
+  // Devuelve cuántas filas se agregaron o actualizaron.
+  function mergeServerChecks(checks) {
+    let changed = 0;
+    checks.forEach(check => {
+      const cedula = String(check?.cedula || '');
+      if (!/^[0-9]{5,12}$/.test(cedula) || !check.code) return;
+      const local = results.get(cedula);
+      const serverAt = Date.parse(check.at) || 0;
+      const localAt = Date.parse(local?.at) || 0;
+      // Un error local no tapa un resultado real del servidor.
+      if (local && !NOT_A_RESULT.has(local.code) && localAt >= serverAt) return;
+      results.set(cedula, {
+        cedula, code: String(check.code), name: String(check.name || ''),
+        detail: String(check.detail || ''), at: check.at, pending: false
+      });
+      changed += 1;
+    });
+    if (changed) { saveResults(); render(); }
+    return changed;
+  }
+
+  async function downloadServerList() {
+    const checks = await window.RemoteSync.fetchChecks();
+    return { total: checks.length, changed: mergeServerChecks(checks) };
+  }
+
+  // Envía los resultados aún no confirmados. Devuelve '' o un aviso de error.
+  async function uploadPendingChecks() {
+    const pending = [...results.values()].filter(result => result.pending && !NOT_A_RESULT.has(result.code));
+    if (!pending.length) return '';
+    try {
+      await window.RemoteSync.saveChecks(pending.map(({ cedula, code, name, detail, at }) => ({ cedula, code, name, detail, at })));
+      pending.forEach(result => {
+        const current = results.get(result.cedula);
+        if (current && current.at === result.at) current.pending = false;
+      });
+      saveResults();
+      return '';
+    } catch (error) {
+      console.error('[BulkCheck] No se pudo guardar la lista en el servidor:', error);
+      return `${pending.length} resultados sin guardar en el servidor (se reintentará)`;
+    }
   }
 
   /* ── Entrada ────────────────────────────────────────────────────────────── */
@@ -277,7 +352,8 @@
   /* ── Render ─────────────────────────────────────────────────────────────── */
   function row(result) {
     const tr = document.createElement('tr');
-    [['bulk-ced', result.cedula], ['bulk-code', result.code], ['bulk-name', result.name || ''], ['bulk-detail', result.detail || '']]
+    [['bulk-ced', result.cedula], ['bulk-code', result.code], ['bulk-name', result.name || ''],
+      ['bulk-detail', result.detail || ''], ['bulk-date', formatDate(result.at) + (result.pending ? ' ⏳' : '')]]
       .forEach(([className, text]) => {
         const td = document.createElement('td');
         td.className = className;
@@ -297,7 +373,7 @@
         const tr = document.createElement('tr');
         tr.className = 'bulk-empty';
         const td = document.createElement('td');
-        td.colSpan = 4;
+        td.colSpan = 5;
         td.textContent = empty;
         tr.appendChild(td);
         body.appendChild(tr);
@@ -318,6 +394,7 @@
     running = value;
     el('bulk-start').disabled = value;
     el('bulk-clear').disabled = value;
+    el('bulk-fetch').disabled = value;
     textarea.readOnly = value;
     el('bulk-stop').hidden = !value;
     render();
@@ -326,12 +403,19 @@
   /* ── Corrida ────────────────────────────────────────────────────────────── */
   function record(cedula, code, name, detail) {
     results.delete(cedula); // reinsertar para que quede al final (orden de proceso)
-    results.set(cedula, { cedula, code, name, detail, at: new Date().toISOString() });
+    results.set(cedula, { cedula, code, name, detail, at: new Date().toISOString(), pending: !NOT_A_RESULT.has(code) });
     saveResults();
     render();
   }
 
+  // Envía al servidor los clientes guardados en esta tanda y los resultados de la lista.
   async function syncPending(pending) {
+    const checksNote = await uploadPendingChecks();
+    const clientsNote = await syncClientsBatch(pending);
+    return [clientsNote, checksNote].filter(Boolean).join('; ');
+  }
+
+  async function syncClientsBatch(pending) {
     if (!pending.length) return '';
     const batch = pending.splice(0, pending.length);
     try {
@@ -353,11 +437,14 @@
       showToast('⚠ Configura y habilita Remote Sync (host, token) antes de verificar', 6000);
       return;
     }
+    setProgress('Comprobando conexión con el servidor…');
     if (!await remote.testPing()) {
+      setProgress('');
       showToast('⚠ El servidor no responde al ping', 5000);
       return;
     }
     if (remote.getLookupStatus?.() === false) {
+      setProgress('');
       showToast('⚠ pc-home (IPS + nómina) está apagado: enciéndelo antes de verificar', 7000);
       return;
     }
@@ -366,15 +453,32 @@
     setRunning(true);
     const pending = [];
     const syncNotes = [];
-    const counts = { ok: 0, bad: invalidCount, err: 0, saved: 0 };
+    const counts = { ok: 0, bad: invalidCount, err: 0, saved: 0, reused: 0 };
+    // Traer la lista del servidor (verificaciones de otros equipos) para no repetirlas.
+    setProgress('Descargando la lista guardada en el servidor…');
+    try {
+      await downloadServerList();
+    } catch (error) {
+      console.warn('[BulkCheck] No se pudo descargar la lista del servidor:', error);
+      syncNotes.push('no se pudo descargar la lista del servidor (sólo se evitan las verificadas en este equipo)');
+    }
+    const force = Boolean(el('bulk-force')?.checked);
     let consecutiveErrors = 0;
     let stoppedReason = '';
     try {
       for (let i = 0; i < cedulas.length; i++) {
         if (stopRequested) { stoppedReason = 'detenido por el usuario'; break; }
         const cedula = cedulas[i];
+        const previous = results.get(cedula);
+        if (!force && isFresh(previous)) {
+          // Ya verificada hace < 3 meses: se reutiliza el resultado sin consultar IPS.
+          counts.reused += 1;
+          counts[GROUP_BY_CODE[previous.code] === 'ok' ? 'ok' : 'bad'] += 1;
+          continue;
+        }
         setProgress(`Verificando ${i + 1}/${cedulas.length}: ${cedula}…`
-          + `\n✓ ${counts.ok} potables · ✗ ${counts.bad} no potables · ⚠ ${counts.err} errores · ${counts.saved} guardados`);
+          + `\n✓ ${counts.ok} potables · ✗ ${counts.bad} no potables · ⚠ ${counts.err} errores · ${counts.saved} guardados`
+          + (counts.reused ? ` · ${counts.reused} ya verificadas` : ''));
         try {
           const outcome = await classify(cedula);
           const potable = GROUP_BY_CODE[outcome.code] === 'ok';
@@ -395,7 +499,8 @@
             break;
           }
         }
-        if (pending.length >= SYNC_EVERY) {
+        const pendingChecks = [...results.values()].filter(result => result.pending).length;
+        if (pending.length >= SYNC_EVERY || pendingChecks >= SYNC_EVERY) {
           const note = await syncPending(pending);
           if (note) syncNotes.push(note);
         }
@@ -405,7 +510,8 @@
       if (note) syncNotes.push(note);
       setRunning(false);
       if (typeof pipelineUpdateCounts === 'function') pipelineUpdateCounts();
-      const summary = `✓ ${counts.ok} potables · ✗ ${counts.bad} no potables · ⚠ ${counts.err} errores · ${counts.saved} clientes guardados`;
+      const summary = `✓ ${counts.ok} potables · ✗ ${counts.bad} no potables · ⚠ ${counts.err} errores · ${counts.saved} clientes guardados`
+        + (counts.reused ? ` · ${counts.reused} ya verificadas en los últimos ${RECHECK_AFTER_DAYS} días (no se consultaron)` : '');
       setProgress((stoppedReason ? `Detenido (${stoppedReason}). ` : 'Terminado. ') + summary
         + (syncNotes.length ? `\nSincronización: ${[...new Set(syncNotes)].join('; ')}` : ''));
       showToast((stoppedReason || counts.err ? '⚠ ' : '✓ ') + 'Verificación: ' + summary, 8000);
@@ -439,8 +545,12 @@
     start([...results.values()].filter(result => result.code === 'ERROR').map(result => result.cedula));
   });
 
-  el('bulk-clear').addEventListener('click', () => {
+  // Limpia sólo la vista de este equipo; la lista sigue en el servidor («Obtener lista»).
+  // Los resultados aún no enviados se envían antes de borrarlos.
+  el('bulk-clear').addEventListener('click', async () => {
     if (running) return;
+    const note = await uploadPendingChecks();
+    if (note) { showToast(`⚠ ${note}: no se limpió la vista`, 6000); return; }
     results = new Map();
     saveResults();
     setProgress('');
@@ -464,6 +574,32 @@
     });
   });
 
+  el('bulk-fetch').addEventListener('click', async () => {
+    if (running) return;
+    const remote = window.RemoteSync;
+    if (!fcLookupConfigIsReady(remote, remote?.loadConfig?.()) || typeof remote.fetchChecks !== 'function') {
+      showToast('⚠ Configura y habilita Remote Sync (host, token) primero', 5000);
+      return;
+    }
+    el('bulk-fetch').disabled = true;
+    try {
+      const note = await uploadPendingChecks(); // primero lo pendiente de este equipo
+      const { total, changed } = await downloadServerList();
+      render();
+      setProgress(`Lista del servidor: ${total} cédulas (${changed} nuevas o actualizadas en este equipo).` + (note ? `\n⚠ ${note}` : ''));
+      showToast(`✓ Lista obtenida: ${total} cédulas`, 4000);
+    } catch (error) {
+      console.error('[BulkCheck] No se pudo obtener la lista:', error);
+      showToast(`⚠ No se pudo obtener la lista: ${fcLookupErrorMessage(error)}`, 6000);
+    } finally {
+      el('bulk-fetch').disabled = running;
+    }
+  });
+
   updateInputCount();
   render();
+  // Resultados que quedaron sin enviar en una sesión anterior.
+  if ([...results.values()].some(result => result.pending)) {
+    setTimeout(() => { if (window.RemoteSync?.loadConfig?.()?.enabled) void uploadPendingChecks().then(render); }, 8000);
+  }
 })();

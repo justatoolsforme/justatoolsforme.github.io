@@ -2371,3 +2371,38 @@ a.ref-card:hover .ref-arrow { color: var(--accent); }
   pointer-events: none;
 }
 .entity-reason-tip[hidden] { display: none; }
+
+/* ── Verificación masiva de cédulas (menú Sync) ───────────────────────────── */
+.bulk-check { margin-top: 18px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card, #fff); }
+.bulk-check-title { margin: 0 0 4px; font-size: 15px; }
+.bulk-check-hint { margin: 0 0 12px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; }
+.bulk-check-grid { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(280px, 1.4fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .bulk-check-grid { grid-template-columns: 1fr; } }
+.bulk-check-input textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 4px;
+  font-family: ui-monospace, Consolas, monospace; font-size: 13px; resize: vertical; }
+.bulk-check-count { margin: 4px 0 8px; font-size: 12px; color: var(--text-secondary); }
+.bulk-check-progress { margin-top: 8px; font-size: 12.5px; color: var(--text-secondary); white-space: pre-line; }
+.bulk-check-results { max-height: 560px; overflow: auto; }
+.bulk-table-head { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 4px; }
+.bulk-table-head:first-child { margin-top: 0; }
+.bulk-table-head h5 { margin: 0; font-size: 13px; }
+.bulk-ok-title { color: #1d7a3a; }
+.bulk-bad-title { color: #b42318; }
+.bulk-err-title { color: #9a6700; }
+.bulk-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.bulk-table td { padding: 5px 8px; border-bottom: 1px solid rgba(0,0,0,.06); vertical-align: top; }
+.bulk-table td.bulk-ced { font-family: ui-monospace, Consolas, monospace; white-space: nowrap; }
+.bulk-table td.bulk-code { font-weight: 700; white-space: nowrap; }
+.bulk-table td.bulk-detail { color: var(--text-secondary); }
+.bulk-table-ok tr { background: #e7f6ec; }
+.bulk-table-ok td.bulk-code { color: #1d7a3a; }
+.bulk-table-bad tr { background: #fdecea; }
+.bulk-table-bad td.bulk-code { color: #b42318; }
+.bulk-table-err tr { background: #fff6dd; }
+.bulk-table-err td.bulk-code { color: #9a6700; }
+.bulk-table tr.bulk-empty td { background: transparent; color: var(--text-muted); font-style: italic; }
+.bulk-check [hidden] { display: none !important; }
+.bulk-table { table-layout: fixed; }
+.bulk-table td.bulk-ced { width: 82px; }
+.bulk-table td.bulk-code { width: 185px; }
+.bulk-table td.bulk-name { width: 130px; }

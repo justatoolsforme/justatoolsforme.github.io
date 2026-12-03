@@ -651,6 +651,44 @@
             <p class="rs-rejected-hint">El servidor no los aceptó. Ábrelos para corregirlos y vuelve a sincronizar, o elimínalos.</p>
             <div class="rs-rejected-list" id="rs-rejected-list"></div>
           </div>
+
+          <!-- Verificación masiva: pega cédulas, consulta nómina + IPS una por una,
+               clasifica (verde = potable, rojo = no potable), guarda y sincroniza. -->
+          <div class="bulk-check" id="bulk-check">
+            <h4 class="bulk-check-title">Verificar lista de cédulas (nómina + IPS)</h4>
+            <p class="bulk-check-hint">Pega cédulas separadas por salto de línea, coma o espacio. Cada una se busca en nómina e IPS,
+              se guarda como cliente (los mismos datos que la búsqueda del formulario) y se sincroniza con el servidor.
+              El servidor permite ~10 consultas IPS por minuto, así que cada cédula tarda unos 6 s. Requiere pc-home encendido.</p>
+            <div class="bulk-check-grid">
+              <div class="bulk-check-input">
+                <textarea id="bulk-cedulas" rows="12" spellcheck="false" placeholder="1234567&#10;2345678, 3456789&#10;…"></textarea>
+                <div class="bulk-check-count" id="bulk-input-count">0 cédulas</div>
+                <div class="actions-row">
+                  <button id="bulk-start" class="btn btn-primary" type="button">Verificar y guardar</button>
+                  <button id="bulk-stop" class="btn" type="button" hidden>Detener</button>
+                  <button id="bulk-retry" class="btn" type="button" hidden>Reintentar errores</button>
+                  <button id="bulk-clear" class="btn btn-ghost" type="button">Limpiar resultados</button>
+                </div>
+                <div class="bulk-check-progress" id="bulk-progress" aria-live="polite"></div>
+              </div>
+              <div class="bulk-check-results">
+                <div class="bulk-table-head">
+                  <h5 class="bulk-ok-title">Potables (<span id="bulk-ok-count">0</span>)</h5>
+                  <button class="btn small" type="button" data-bulk-copy="ok">Copiar</button>
+                </div>
+                <table class="bulk-table bulk-table-ok"><tbody id="bulk-ok-body"></tbody></table>
+                <div class="bulk-table-head">
+                  <h5 class="bulk-bad-title">No potables (<span id="bulk-bad-count">0</span>)</h5>
+                  <button class="btn small" type="button" data-bulk-copy="bad">Copiar</button>
+                </div>
+                <table class="bulk-table bulk-table-bad"><tbody id="bulk-bad-body"></tbody></table>
+                <div class="bulk-table-head" id="bulk-err-head" hidden>
+                  <h5 class="bulk-err-title">Sin verificar — error de consulta (<span id="bulk-err-count">0</span>)</h5>
+                </div>
+                <table class="bulk-table bulk-table-err" id="bulk-err-table" hidden><tbody id="bulk-err-body"></tbody></table>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -1371,5 +1409,6 @@
 <script src="js/app-calculadora-promedios.js"></script>
 <script src="js/app-calculadora.js"></script>
 <script src="js/app-remote-sync.js"></script>
+<script src="js/app-bulk-check.js"></script>
 </body>
 </html>

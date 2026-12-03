@@ -931,15 +931,17 @@ function fcEmployerContributions(employer) {
 //  - Meses contados (columna de aporte continuo de IPS) de 6 o menos → dudoso.
 //  - Si no → potable: «Cliente tiene empleador activo, 75 aportes, 8 meses contados,
 //    último aporte agosto/26 hace 3 meses».
+// Devuelve { ok, code, text }: `code` es la etiqueta corta que usa la verificación
+// masiva del menú Sync (IPS_ACTIVO, APORTES_ANTIGUOS, …) y `text` el detalle legible.
 const FC_MIN_COUNTED_MONTHS = 6;
 function fcIpsViability(record) {
   const employers = Array.isArray(record?.empleadores) ? record.empleadores : [];
-  if (!employers.length) return { ok: false, text: 'No potable: está en IPS pero sin empleadores' };
+  if (!employers.length) return { ok: false, code: 'SIN_EMPLEADORES', text: 'No potable: está en IPS pero sin empleadores' };
 
   const active = employers.filter(item => item?.activo);
   if (!active.length) {
     const { text } = fcDescribeLastContribution(fcLastContribution(employers) || record?.ultimo_periodo_registrado);
-    return { ok: false, text: `Dudoso: cliente sin empleador activo${text ? `, ${text}` : ', sin aportes registrados'}` };
+    return { ok: false, code: 'SIN_EMPLEADOR_ACTIVO', text: `Dudoso: cliente sin empleador activo${text ? `, ${text}` : ', sin aportes registrados'}` };
   }
 
   const employer = fcPickIpsEmployer(record);
@@ -950,12 +952,12 @@ function fcIpsViability(record) {
   const summary = `empleador activo, ${count} ${count === 1 ? 'aporte' : 'aportes'}, `
     + `${counted} ${counted === 1 ? 'mes contado' : 'meses contados'}${lastText ? `, ${lastText}` : ''}${others}`;
 
-  if (count <= 1) return { ok: false, text: `No potable: cliente tiene ${summary}` };
-  if (monthsAgo !== null && monthsAgo > 3) return { ok: false, text: `Dudoso: cliente tiene ${summary}` };
+  if (count <= 1) return { ok: false, code: 'POCOS_APORTES', text: `No potable: cliente tiene ${summary}` };
+  if (monthsAgo !== null && monthsAgo > 3) return { ok: false, code: 'APORTES_ANTIGUOS', text: `Dudoso: cliente tiene ${summary}` };
   if (counted <= FC_MIN_COUNTED_MONTHS) {
-    return { ok: false, text: `Dudoso: cliente tiene ${summary} (necesita más de ${FC_MIN_COUNTED_MONTHS} meses contados)` };
+    return { ok: false, code: 'POCOS_MESES_CONTADOS', text: `Dudoso: cliente tiene ${summary} (necesita más de ${FC_MIN_COUNTED_MONTHS} meses contados)` };
   }
-  return { ok: true, text: `Cliente tiene ${summary}` };
+  return { ok: true, code: 'IPS_ACTIVO', text: `Cliente tiene ${summary}` };
 }
 
 // IPS responde 503 con retry_after cuando está caído (se restablece en ~1 min).
@@ -964,10 +966,13 @@ function fcRetryAfterSeconds(error) {
   return match ? Math.min(Number(match[1]), 120) : 60;
 }
 
-function fcApplyLookupRecord(record, source, cedula) {
+// Campos del formulario que aporta un resultado de nómina o IPS, sin tocar el DOM
+// (lo reutiliza la verificación masiva para crear clientes sin abrir el formulario).
+// Nómina trae nombre, cargo, entidad y salario; IPS trae CECOT y empleador.
+function fcLookupAdditions(record, source, cedula) {
   const person = source === 'ips' ? (record?.cotizante || {}) : record;
   const employer = source === 'ips' ? fcPickIpsEmployer(record) : {};
-  const additions = {
+  return {
     'fc-nombres': fcLookupText(record?.['fc-nombres'], record?.nombres, person?.nombre),
     'fc-apellidos': fcLookupText(record?.['fc-apellidos'], record?.apellidos, person?.apellido),
     'fc-cedula': fcLookupText(record?.['fc-cedula'], record?.cedula, person?.documento, cedula),
@@ -986,6 +991,12 @@ function fcApplyLookupRecord(record, source, cedula) {
       ? employer.ide_empleador
       : ''
   };
+}
+
+// Completa en el formulario SÓLO los campos vacíos (nunca pisa lo escrito a mano)
+// y guarda. Devuelve cuántos campos se completaron.
+function fcApplyLookupRecord(record, source, cedula) {
+  const additions = fcLookupAdditions(record, source, cedula);
   const data = formRead();
   let filled = 0;
 
@@ -1045,40 +1056,36 @@ function fcSamePersonNominaIps(nomina, ips) {
   return [...a].some(token => b.has(token));
 }
 
-function fcEnsureEmployerId(record) {
-  const ideEl = document.getElementById('fc-idempleador');
-  if (!ideEl || ideEl.value.trim()) return '';
+// Busca el ID de empleador entre los clientes ya guardados (sin tocar el DOM).
+// Devuelve { id, note }: id vacío si no hay una respuesta segura; note explica de
+// dónde salió el ID o por qué no se pudo completar.
+function fcGuessEmployerIdFromClients(record, empresa = '', excludeId = null) {
   const employer = fcPickIpsEmployer(record);
   const code = String(employer?.ide_empleador || '').trim();
+  const clients = clientsLoad();
   // 1) Mismo código de empleador IPS en otro cliente: coincidencia exacta.
   if (/^\d{4}-\d{2}-\d{5}$/.test(code)) {
     const byCode = new Set();
-    clientsLoad().forEach(client => {
+    clients.forEach(client => {
       const id = String(client['fc-idempleador'] || '').trim();
-      if (client.id !== fc_activeClientId && client['fc-codempleador'] === code && /^[0-9]{1,10}$/.test(id)) {
+      if (client.id !== excludeId && client['fc-codempleador'] === code && /^[0-9]{1,10}$/.test(id)) {
         byCode.add(id);
       }
     });
     if (byCode.size === 1) {
       const [id] = byCode;
-      ideEl.value = id;
-      const data = formRead();
-      data['fc-idempleador'] = id;
-      formWrite(data);
-      if (String(data['fc-cecot'] || '').trim()) generateIpsUrl(true);
-      fcSaveData();
-      return `ID empleador ${id} del mismo empleador (${code}) en otro cliente`;
+      return { id, note: `ID empleador ${id} del mismo empleador (${code}) en otro cliente` };
     }
   }
-  // 2) Misma razón social en otros clientes (sólo si todos coinciden).
-  const names = [employer?.nombre, document.getElementById('fc-empresa')?.value]
+  // 2) Misma razón social en otros clientes.
+  const names = [employer?.nombre, empresa]
     .map(value => String(value || '').trim())
     .filter(Boolean);
   const votes = new Map();
   if (names.length) {
-    clientsLoad().forEach(client => {
+    clients.forEach(client => {
       const id = String(client['fc-idempleador'] || '').trim();
-      if (client.id === fc_activeClientId || !/^[0-9]{1,10}$/.test(id) || !client['fc-empresa']) return;
+      if (client.id === excludeId || !/^[0-9]{1,10}$/.test(id) || !client['fc-empresa']) return;
       if (names.some(name => fcEmployerNamesMatch(name, client['fc-empresa']))) {
         votes.set(id, (votes.get(id) || 0) + 1);
       }
@@ -1087,22 +1094,34 @@ function fcEnsureEmployerId(record) {
   // Una misma razón social puede tener varios registros patronales (p. ej. tres
   // "RETAIL S.A." con IDs distintos): sólo se completa si TODOS coinciden.
   const ids = [...votes.keys()];
-  if (ids.length !== 1) {
-    if (ids.length > 1) {
-      return `la empresa tiene varios ID de empleador posibles (${ids.slice(0, 4).join(', ')}): elige el correcto`;
-    }
-    return employer?.ide_empleador
-      ? `IPS no publica el ID de empleador de ${employer.ide_empleador}: complétalo a mano`
-      : '';
+  if (ids.length === 1) {
+    return { id: ids[0], note: `ID empleador ${ids[0]} tomado de otro cliente de la misma empresa: verifícalo` };
   }
-  const best = [ids[0], votes.get(ids[0])];
-  ideEl.value = best[0];
+  if (ids.length > 1) {
+    return { id: '', note: `la empresa tiene varios ID de empleador posibles (${ids.slice(0, 4).join(', ')}): elige el correcto` };
+  }
+  return {
+    id: '',
+    note: employer?.ide_empleador ? `IPS no publica el ID de empleador de ${employer.ide_empleador}: complétalo a mano` : ''
+  };
+}
+
+// Formulario: si falta el ID de empleador tras la búsqueda, intenta completarlo con
+// otro cliente guardado. Devuelve el aviso a mostrar (o '' si no hay nada que decir).
+function fcEnsureEmployerId(record) {
+  const ideEl = document.getElementById('fc-idempleador');
+  if (!ideEl || ideEl.value.trim()) return '';
+  const { id, note } = fcGuessEmployerIdFromClients(
+    record, document.getElementById('fc-empresa')?.value, fc_activeClientId
+  );
+  if (!id) return note;
+  ideEl.value = id;
   const data = formRead();
-  data['fc-idempleador'] = best[0];
+  data['fc-idempleador'] = id;
   formWrite(data);
   if (String(data['fc-cecot'] || '').trim()) generateIpsUrl(true);
   fcSaveData();
-  return `ID empleador ${best[0]} tomado de otro cliente de la misma empresa: verifícalo`;
+  return note;
 }
 
 let fcIpsRetryTimer = null;

@@ -754,6 +754,23 @@ async function remoteProcessQueue() {
   }
 }
 
+/**
+ * Envía al servidor sólo los clientes indicados, sin toasts (lo usa la verificación
+ * masiva de cédulas). Devuelve los totales de sendClientsInChunks y refresca la lista
+ * de rechazados. Lanza si el servidor no responde (los clientes quedan pendientes).
+ */
+async function remoteSyncClients(clients, onRetry) {
+  const cfg = remoteLoadConfig();
+  if (!cfg?.enabled) throw new Error('remote_not_enabled');
+  const list = (Array.isArray(clients) ? clients : []).filter(client => clientKey(client));
+  if (!list.length) return { ok: 0, rejected: 0, errors: [], failedChunks: 0, lastError: null };
+  try {
+    return await sendClientsInChunks(list, null, onRetry);
+  } finally {
+    renderRejectedClients();
+  }
+}
+
 // Compatibilidad: sendClient ahora encola en lugar de enviar en línea.
 function remoteSendClient(client) {
   return remoteQueueClient(client);
@@ -890,6 +907,7 @@ window.RemoteSync = {
   syncAll: remoteSaveAll,
   sendClient: remoteSendClient,
   queueClient: remoteQueueClient,
+  syncClients: remoteSyncClients,
   renderRejected: renderRejectedClients,
   searchByCedula: remoteSearchByCedula,
   searchEmployerId: remoteSearchEmployerId,

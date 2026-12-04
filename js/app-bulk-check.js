@@ -330,6 +330,16 @@
     Object.entries(fields).forEach(([key, value]) => {
       if (!String(client[key] || '').trim()) { client[key] = value; changed = true; }
     });
+    // Trabajos adicionales (2 cargos en nómina / otros empleadores activos en IPS).
+    if (typeof fcMergeExtraLabs === 'function') {
+      const candidates = [
+        ...(outcome.nomina ? fcNominaExtraJobs(outcome.nomina) : []),
+        ...(outcome.ips ? fcIpsExtraJobs(outcome.ips) : [])
+      ];
+      const merged = fcMergeExtraLabs(client['fc-laborales-extra'],
+        { empresa: client['fc-empresa'], cargo: client['fc-cargo'] }, candidates);
+      if (merged.added) { client['fc-laborales-extra'] = merged.json; changed = true; }
+    }
     // El perfil IPS/nómina sí se actualiza siempre: es el dato más reciente.
     if (outcome.profile && Object.keys(outcome.profile).length) {
       client['fc-ipsresumen'] = fcMergeLookupProfile(client['fc-ipsresumen'], outcome.profile);

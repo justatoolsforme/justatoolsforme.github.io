@@ -22,7 +22,10 @@ const FC_FIELD_IDS = [
   // Ocultos (JSON): estado por entidad (sin observar / potable / no potable +
   // comentario) y perfil IPS/nómina de la última búsqueda. Viajan con el cliente
   // al servidor como cualquier otro campo. Ver js/app-entity-status.js.
-  'fc-entidades-estado', 'fc-ipsresumen'
+  'fc-entidades-estado', 'fc-ipsresumen',
+  // Oculto (JSON): trabajos adicionales (2.º, 3.º…) con los mismos campos que
+  // Datos Laborales. Ver js/app-extra-labs.js.
+  'fc-laborales-extra'
 ];
 
 const STAGES = ['EN_PROCESO', 'APROBADO', 'OFERTA_REALIZADA', 'NUEVOS', 'RECHAZADOS'];
@@ -34,7 +37,7 @@ const STAGE_LABEL = {
   RECHAZADOS:       'RECHAZADOS',
 };
 
-const FC_IGNORED_MEANINGFUL_FIELDS = new Set(['fc-etapa', 'fc-origen', 'fc-ipsresumen']);
+const FC_IGNORED_MEANINGFUL_FIELDS = new Set(['fc-etapa', 'fc-origen', 'fc-ipsresumen', 'fc-laborales-extra']);
 
 let fc_activeClientId = null;
 let fc_isDirty = false;
@@ -242,6 +245,7 @@ function formWrite(data) {
   // El estado de 3 valores manda sobre las casillas (clientes viejos sólo tienen
   // _entidades: se interpretan como «potable»).
   if (typeof fcRenderEntityStates === 'function') fcRenderEntityStates({ legacyChecked: ents });
+  if (typeof fcRenderExtraLabs === 'function') fcRenderExtraLabs();
 }
 
 function formClear() {
@@ -253,6 +257,7 @@ function formClear() {
   });
   document.querySelectorAll('input[name="entidad"]').forEach(cb => cb.checked = false);
   if (typeof fcRenderEntityStates === 'function') fcRenderEntityStates();
+  if (typeof fcRenderExtraLabs === 'function') fcRenderExtraLabs();
   const urlOut  = document.getElementById('fc-urlboletas');
   const openBtn = document.getElementById('fc-openurl');
   const copyBtn = document.getElementById('fc-copyurl');
@@ -404,6 +409,24 @@ function switchToClient(newId) {
 /* ============================================================
    H. TEXTO PARA COPIAR / DESCARGAR
    ============================================================ */
+// Líneas de texto de los trabajos adicionales (JSON de fc-laborales-extra).
+// Trabajos totalmente vacíos se omiten. Vive aquí (y no en app-extra-labs.js)
+// porque también la usa el texto de clientes guardados, sin formulario.
+function fcExtraLabsTextLines(value) {
+  let jobs = [];
+  try { jobs = JSON.parse(value || '[]'); } catch { jobs = []; }
+  if (!Array.isArray(jobs)) return [];
+  const v = text => String(text || '').trim() || '—';
+  const lines = [];
+  jobs.filter(job => job && Object.values(job).some(x => String(x || '').trim())).forEach((job, index) => {
+    lines.push('', `*DATOS LABORALES — TRABAJO ${index + 2}*`,
+      `* Empresa: ${v(job.empresa)}`, `* Cargo / nombre laboral: ${v(job.cargo)}`,
+      `* Ciudad: ${v(job.ciudad)}`, `* Barrio: ${v(job.barrio)}`, `* Dirección: ${v(job.direccion)}`,
+      `* Salario: ${v(job.salario)}`, `* Línea baja: ${v(job.lineabaja)}`);
+  });
+  return lines;
+}
+
 function fcGenerateText() {
   const get = id => document.getElementById(id)?.value.trim() || '—';
   const entsChecked = [...document.querySelectorAll('input[name="entidad"]:checked')].map(cb => cb.value);
@@ -433,6 +456,7 @@ function fcGenerateText() {
     `* Dirección: ${get('fc-direccion-l')}`,
     `* Salario: ${get('fc-salario')}`,
     `* Línea baja: ${get('fc-lineabaja')}`,
+    ...fcExtraLabsTextLines(document.getElementById('fc-laborales-extra')?.value),
     '',
     '*REFERENCIAS PERSONALES*',
     get('fc-referencias'),
@@ -505,6 +529,7 @@ function fcGenerateTextUpper() {
     `* DIRECCIÓN: ${get('fc-direccion-l')}`,
     `* SALARIO: ${get('fc-salario')}`,
     `* LÍNEA BAJA: ${get('fc-lineabaja')}`,
+    ...fcExtraLabsTextLines(document.getElementById('fc-laborales-extra')?.value),
     '',
     '*REFERENCIAS PERSONALES*',
     get('fc-referencias'),
@@ -520,7 +545,14 @@ function fcGenerateTextUpper() {
     `* CECOT: ${get('fc-cecot')}`,
     `* ID EMPLEADOR: ${get('fc-idempleador')}`,
   ].join('\n');
-  return lines.toLocaleUpperCase('es-ES');
+  return fcUpperExceptUrls(lines);
+}
+
+// Mayúsculas en todo menos las URLs (un enlace en mayúsculas deja de funcionar).
+function fcUpperExceptUrls(text) {
+  return String(text).split(/((?:https?:\/\/|www\.)[^\s]+)/i)
+    .map((part, index) => (index % 2 ? part : part.toLocaleUpperCase('es-ES')))
+    .join('');
 }
 
 function fcGenerateTextForClient(client) {
@@ -551,6 +583,7 @@ function fcGenerateTextForClient(client) {
     `* Dirección: ${g('direccion-l')}`,
     `* Salario: ${g('salario')}`,
     `* Línea baja: ${g('lineabaja')}`,
+    ...fcExtraLabsTextLines(client['fc-laborales-extra']),
     '',
     '*REFERENCIAS PERSONALES*',
     g('referencias'),
@@ -1217,6 +1250,7 @@ async function fcSearchByCedula(cedula, { ipsRetry = 0 } = {}) {
 
     let funcionarios = [];
     let funcionariosError = null;
+    let extraJobsAdded = 0; // trabajos adicionales completados (2 cargos / 2 empleadores)
     let inNomina = false;
     let nominaRecord = null;
     showToast('Buscando primero en nómina de funcionarios…', 10000);
@@ -1251,6 +1285,7 @@ async function fcSearchByCedula(cedula, { ipsRetry = 0 } = {}) {
         cargo: fcLookupText(funcionarios[0].nombre_laboral, funcionarios[0]['fc-cargo'])
       } });
       fcApplyLookupRecord(funcionarios[0], 'funcionarios', cedula);
+      extraJobsAdded += fcAutoFillExtraLabs(fcNominaExtraJobs(funcionarios[0]));
       inNomina = true;
       nominaRecord = funcionarios[0];
       // La nómina no trae CECOT ni ID de empleador: se completan con IPS.
@@ -1331,10 +1366,12 @@ async function fcSearchByCedula(cedula, { ipsRetry = 0 } = {}) {
       fcUpdateLookupProfile({ ips: fcIpsProfile(ipsRecords[0]) });
       const filled = fcApplyLookupRecord(ipsRecords[0], 'ips', cedula);
       const employerNote = fcEnsureEmployerId(ipsRecords[0]);
+      extraJobsAdded += fcAutoFillExtraLabs(fcIpsExtraJobs(ipsRecords[0]));
       const viability = fcIpsViability(ipsRecords[0]);
       showToast(
         `${viability.ok ? '✓' : '⚠'} ${inNomina ? 'Nómina + IPS' : 'Encontrado en IPS'}: ${viability.text}`
           + (funcionariosError ? ' (no se pudo verificar la nómina)' : '')
+          + (extraJobsAdded ? ` · ${extraJobsAdded} trabajo(s) adicional(es) completado(s)` : '')
           + (employerNote ? ` · ${employerNote}` : ''),
         viability.ok && !employerNote ? 5000 : 9000
       );
@@ -1345,7 +1382,8 @@ async function fcSearchByCedula(cedula, { ipsRetry = 0 } = {}) {
     fcUpdateLookupProfile({ ips: null });
     fcSaveData();
     if (inNomina) {
-      showToast('✓ Encontrado en nómina; datos completados (no figura en IPS: sin CECOT)', 7000);
+      showToast('✓ Encontrado en nómina; datos completados (no figura en IPS: sin CECOT)'
+        + (extraJobsAdded ? ` · ${extraJobsAdded} trabajo(s) adicional(es)` : ''), 7000);
       return;
     }
     showToast(
@@ -2448,8 +2486,15 @@ function tryFillStreetsFromSimilar(client) {
 }
 
 
-function createCompanyAutocomplete(input) {
+// targets: campos que completa al elegir una empresa guardada. Por defecto los de
+// Datos Laborales; los trabajos adicionales pasan los suyos (sin ID empleador).
+function createCompanyAutocomplete(input, targets = null) {
   if (!input) return;
+  const byId = id => document.getElementById(id);
+  const fields = targets || {
+    ciudad: byId('fc-ciudad-l'), barrio: byId('fc-barrio-l'), direccion: byId('fc-direccion-l'),
+    idempleador: byId('fc-idempleador'), linea: byId('fc-lineabaja')
+  };
   const dropdown = document.createElement('div');
   dropdown.className = 'ac-dropdown ac-companies';
   dropdown.setAttribute('role', 'listbox');
@@ -2476,12 +2521,13 @@ function createCompanyAutocomplete(input) {
   function select(r) {
     input.value = r.company || '';
     
-    if (r.city) document.getElementById('fc-ciudad-l').value = r.city;
-    if (r.barrio) document.getElementById('fc-barrio-l').value = r.barrio;
-    if (r.direccion) document.getElementById('fc-direccion-l').value = r.direccion;
-    if (r.idempleador) document.getElementById('fc-idempleador').value = r.idempleador;
-    if (r.linea) document.getElementById('fc-lineabaja').value = r.linea;
+    if (r.city && fields.ciudad) fields.ciudad.value = r.city;
+    if (r.barrio && fields.barrio) fields.barrio.value = r.barrio;
+    if (r.direccion && fields.direccion) fields.direccion.value = r.direccion;
+    if (r.idempleador && fields.idempleador) fields.idempleador.value = r.idempleador;
+    if (r.linea && fields.linea) fields.linea.value = r.linea;
     hide();
+    fields.onSelect?.(); // trabajos extra: guardar su bloque
     fcSaveData();
   }
   function highlight(idx) {

@@ -2456,3 +2456,13 @@ a.ref-card:hover .ref-arrow { color: var(--accent); }
 #fc-age-info.age-alert { color: #c5221f; font-weight: 700; }
 #fc-fechanac.age-alert-input { border-color: #d93025 !important; background: #fdecea; color: #a50e0e; }
 .entity-status-dialog { margin: auto; inset: 0; max-height: calc(100vh - 24px); overflow: auto; }
+
+/* ── Trabajos adicionales (Datos Laborales) ───────────────────────────────── */
+.extra-lab { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--border); }
+.extra-lab-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.extra-lab-head .section-label { margin: 0; padding: 0; border: 0; }
+.extra-labs-actions { margin-top: 14px; }
+.extra-lab { margin-top: 4px; padding-top: 12px; }
+.extra-lab-head { padding: 0 20px; margin-bottom: 0; }
+.extra-lab-head .section-label { color: var(--accent); }
+.extra-labs-actions { margin: 0; padding: 0 20px 18px; }

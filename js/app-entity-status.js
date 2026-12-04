@@ -301,6 +301,8 @@ function fcSuggestEntity(entity, ctx = fcEntityContext()) {
     selectState(state.e);
     $('esd-comment').value = state.c || '';
     $('esd-meta').textContent = state.t ? `Último cambio: ${new Date(state.t).toLocaleString('es-PY')}` : '';
+    dialog.dataset.entity = currentEntity;
+    dialog.dispatchEvent(new CustomEvent('esd-open', { detail: { entity: currentEntity } })); // autorizaciones
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
     dialog.querySelector('input[name="esd-state"]:checked')?.focus();

@@ -309,6 +309,19 @@
             </fieldset>
             <label class="esd-comment-label" for="esd-comment">Comentario</label>
             <textarea id="esd-comment" rows="3" maxlength="500" placeholder="Ej: falta liquidación de marzo, consultar con el grupo…"></textarea>
+            <div class="esd-auth" id="esd-auth">
+              <div class="esd-auth-head">Autorización <span class="esd-auth-custom" id="esd-auth-custom" hidden>(editada)</span></div>
+              <div class="esd-auth-copy" id="esd-auth-copy"></div>
+              <div class="esd-auth-editor" id="esd-auth-editor" hidden>
+                <textarea id="esd-auth-text" rows="8" maxlength="4000" aria-label="Mensaje de autorización"></textarea>
+                <div class="esd-auth-hint">Se reemplaza: <code>{NOMBRE}</code> nombre y apellido · <code>{CI}</code> cédula · <code>{FECHA}</code> fecha de hoy · <code>{ENTIDAD}</code>. Varios mensajes: separalos con una línea <code>---</code>.</div>
+                <div class="esd-auth-editor-actions">
+                  <button type="button" class="btn btn-ghost small" id="esd-auth-reset">↺ Restaurar original</button>
+                  <button type="button" class="btn btn-ghost small" id="esd-auth-cancel">Cancelar</button>
+                  <button type="button" class="btn small" id="esd-auth-save">Guardar mensaje</button>
+                </div>
+              </div>
+            </div>
             <div class="esd-meta" id="esd-meta"></div>
             <div class="esd-actions">
               <button type="button" class="btn btn-ghost" data-esd-cancel>Cancelar</button>
@@ -1453,6 +1466,7 @@
 <script src="js/app-client-store.js"></script>
 <script src="js/app-formcontact.js"></script>
 <script src="js/app-entity-status.js"></script>
+<script src="js/app-auth-templates.js"></script>
 <script src="js/app-extra-labs.js"></script>
 <script src="js/app-formcontact-export.js"></script>
 <script src="js/app-client-search.js"></script>

@@ -119,7 +119,8 @@ function fcEntityContext(data = formRead()) {
     ipsChecked: ips !== undefined,
     ips: ips || null,
     ipsRecent: Boolean(ips?.activo) && (fcMonthsSince(ips.ultimo) ?? 99) <= 3,
-    aportes: ips?.activo ? Number(ips.aportes || 0) : 0,
+    // El portal público no informa el conteo de aportes: null = activo pero sin dato.
+    aportes: ips?.activo ? (ips.aportes == null ? null : Number(ips.aportes)) : 0,
     cityStatus: typeof fcEntityCityStatus === 'function' ? fcEntityCityStatus() : null,
     hasCity: Boolean(String(city).trim())
   };
@@ -150,10 +151,13 @@ function fcSuggestEntity(entity, ctx = fcEntityContext()) {
     if (ctx.funcionario && funcionarioOk) { ok.push('funcionario en nómina (adjuntar liquidaciones)'); return; }
     if (!ctx.ipsChecked) { check.push(ctx.posibleFuncionario ? 'posible funcionario público: buscar en nómina/IPS' : 'falta buscar en IPS (SYNC IPS)'); return; }
     if (!ctx.ips) { no.push('no figura en IPS'); return; }
-    if (!ctx.ips.activo) { no.push('sin empleador activo en IPS'); return; }
-    if (ctx.aportes < n) no.push(`${ctx.aportes} aportes en el empleador activo (pide ${n})`);
+    if (!ctx.ips.activo) { no.push('sin cotización activa en IPS'); return; }
+    // El portal nuevo no da el conteo: con IPS activo pero aportes desconocidos se
+    // deja a revisión manual (el print detallado del IPS muestra los aportes).
+    if (ctx.aportes == null) check.push(`IPS activo; aportes no informados (pide ${n}): verificar en el print del IPS`);
+    else if (ctx.aportes < n) no.push(`${ctx.aportes} aportes en el empleador activo (pide ${n})`);
     else ok.push(`${ctx.aportes} aportes en el empleador activo`);
-    if (!ctx.ipsRecent) check.push('último aporte hace más de 3 meses');
+    if (ctx.aportes != null && !ctx.ipsRecent) check.push('último aporte hace más de 3 meses');
   };
 
   switch (entity) {

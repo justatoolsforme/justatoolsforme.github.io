@@ -963,42 +963,31 @@ function fcEmployerContributions(employer) {
   return periods.filter(p => p?.es_aporte_confirmado).length;
 }
 
-// Clasifica si el cliente es viable según IPS, mirando SÓLO el empleador activo
-// (el mismo que se usa para Empresa e ID empleador):
-//  - Sin empleadores → no potable.
-//  - Sin empleador activo → dudoso; se muestra el último aporte (de cualquier empleador).
-//  - Empleador activo con 0 o 1 aporte → no potable.
-//  - Empleador activo con último aporte hace más de 3 meses → dudoso.
-//  - Meses contados (columna de aporte continuo de IPS) de 6 o menos → dudoso.
-//  - Si no → potable: «Cliente tiene empleador activo, 75 aportes, 8 meses contados,
-//    último aporte agosto/26 hace 3 meses».
+// Clasifica si el cliente es viable según IPS. El portal público de asegurados sólo
+// informa el Estado Cotizante (no empleadores ni aportes):
+//  - "AC" asegurado cotizante activo → potable (IPS_ACTIVO).
+//  - "IN" asegurado inactivo         → no potable (IPS_INACTIVO).
+//  - "NO" existe pero no es asegurado → no potable (SIN_IPS).
 // Devuelve { ok, code, text }: `code` es la etiqueta corta que usa la verificación
-// masiva del menú Sync (IPS_ACTIVO, APORTES_ANTIGUOS, …) y `text` el detalle legible.
-const FC_MIN_COUNTED_MONTHS = 6;
+// masiva del menú Sync y `text` el detalle legible.
+function fcIpsEstado(record) {
+  const estado = String(record?.estado_ips || '').toUpperCase();
+  if (estado === 'AC' || estado === 'IN' || estado === 'NO') return estado;
+  // Compatibilidad con registros/caché previos: si trae la bandera, úsala.
+  if (record?.ips_activo) return 'AC';
+  if (record?.tiene_ips) return 'IN';
+  return 'NO';
+}
+
 function fcIpsViability(record) {
-  const employers = Array.isArray(record?.empleadores) ? record.empleadores : [];
-  if (!employers.length) return { ok: false, code: 'SIN_EMPLEADORES', text: 'No potable: está en IPS pero sin empleadores' };
-
-  const active = employers.filter(item => item?.activo);
-  if (!active.length) {
-    const { text } = fcDescribeLastContribution(fcLastContribution(employers) || record?.ultimo_periodo_registrado);
-    return { ok: false, code: 'SIN_EMPLEADOR_ACTIVO', text: `Dudoso: cliente sin empleador activo${text ? `, ${text}` : ', sin aportes registrados'}` };
+  const estado = fcIpsEstado(record);
+  if (estado === 'AC') {
+    return { ok: true, code: 'IPS_ACTIVO', text: 'Cliente es asegurado cotizante ACTIVO en IPS' };
   }
-
-  const employer = fcPickIpsEmployer(record);
-  const count = fcEmployerContributions(employer);
-  const { text: lastText, monthsAgo } = fcDescribeLastContribution(fcLastContribution([employer]));
-  const others = active.length > 1 ? ` (tiene ${active.length} empleadores activos; se toma el más reciente)` : '';
-  const counted = Number(employer?.ultimo_mes_aporte_continuo || 0);
-  const summary = `empleador activo, ${count} ${count === 1 ? 'aporte' : 'aportes'}, `
-    + `${counted} ${counted === 1 ? 'mes contado' : 'meses contados'}${lastText ? `, ${lastText}` : ''}${others}`;
-
-  if (count <= 1) return { ok: false, code: 'POCOS_APORTES', text: `No potable: cliente tiene ${summary}` };
-  if (monthsAgo !== null && monthsAgo > 3) return { ok: false, code: 'APORTES_ANTIGUOS', text: `Dudoso: cliente tiene ${summary}` };
-  if (counted <= FC_MIN_COUNTED_MONTHS) {
-    return { ok: false, code: 'POCOS_MESES_CONTADOS', text: `Dudoso: cliente tiene ${summary} (necesita más de ${FC_MIN_COUNTED_MONTHS} meses contados)` };
+  if (estado === 'IN') {
+    return { ok: false, code: 'IPS_INACTIVO', text: 'No potable: asegurado INACTIVO en IPS (no cotiza actualmente)' };
   }
-  return { ok: true, code: 'IPS_ACTIVO', text: `Cliente tiene ${summary}` };
+  return { ok: false, code: 'SIN_IPS', text: 'No potable: no figura como asegurado cotizante en IPS' };
 }
 
 // ── Perfil de la última búsqueda (campo oculto fc-ipsresumen) ─────────────────
@@ -1009,15 +998,19 @@ function fcIpsViability(record) {
 //         nomina: null | { entidad, cargo } }
 // `null` = se consultó y no figura; clave ausente = no se consultó.
 function fcIpsProfile(record) {
-  const employers = Array.isArray(record?.empleadores) ? record.empleadores : [];
-  const active = employers.filter(item => item?.activo);
-  const employer = fcPickIpsEmployer(record);
-  const last = fcLastContribution(active.length ? [employer] : employers);
+  const estado = fcIpsEstado(record);
+  const activo = estado === 'AC';
+  // El portal nuevo no da aportes ni meses. Un asegurado cotizante ACTIVO está al
+  // día, así que se registra el mes actual como último aporte (para las reglas que
+  // piden "IPS activo con aporte en los últimos 3 meses"); el conteo de aportes se
+  // desconoce y queda null.
+  const now = new Date();
   return {
-    activo: active.length > 0,
-    aportes: active.length ? fcEmployerContributions(employer) : 0,
-    contados: active.length ? Number(employer?.ultimo_mes_aporte_continuo || 0) : 0,
-    ultimo: last ? `${last.anio}-${String(last.mes).padStart(2, '0')}` : '',
+    activo,
+    estado,
+    aportes: null,
+    contados: null,
+    ultimo: activo ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}` : '',
     codigo: fcIpsViability(record).code
   };
 }

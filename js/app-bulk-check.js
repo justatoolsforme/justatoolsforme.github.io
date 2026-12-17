@@ -53,12 +53,15 @@
     IPS_ACTIVO: 'ok',
     FUNCIONARIO: 'ok',
     NO_IPSNOMINA: 'bad',
+    IPS_INACTIVO: 'bad',       // asegurado inactivo en IPS
+    SIN_IPS: 'bad',            // existe pero no figura como asegurado cotizante
+    CEDULA_INVALIDA: 'bad',
+    // Códigos antiguos (resultados guardados antes del portal nuevo de asegurados):
     SIN_EMPLEADORES: 'bad',
     SIN_EMPLEADOR_ACTIVO: 'bad',
     POCOS_APORTES: 'bad',
     APORTES_ANTIGUOS: 'bad',
     POCOS_MESES_CONTADOS: 'bad',
-    CEDULA_INVALIDA: 'bad',
     ERROR: 'err'
   };
 

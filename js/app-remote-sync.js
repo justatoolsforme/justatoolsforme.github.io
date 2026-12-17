@@ -457,6 +457,27 @@ async function remoteSearchFuncionario(cedula) {
   return employee && typeof employee === 'object' ? [employee] : [];
 }
 
+// Padrón de RUC (DNIT). Para una persona física el RUC es su cédula. Devuelve el
+// objeto { ruc, dv, ruc_completo, razon_social, estado, activo, codigo } o null.
+async function remoteSearchRuc(cedula) {
+  const cfg = remoteLoadConfig();
+  if (!cfg?.enabled) throw new Error('remote_not_enabled');
+  const digits = String(cedula || '').replace(/[ .-]/g, '');
+  if (!/^[0-9]{1,12}$/.test(digits)) throw new Error('invalid_ruc');
+  const path = (cfg.endpoints && cfg.endpoints.ruc) || '/ruc';
+  let payload;
+  try {
+    payload = await fetchFuncionarioJson(`${path.replace(/\/$/, '')}/${encodeURIComponent(digits)}`);
+  } catch (error) {
+    if (error.message === 'remote_error_404') return null;
+    throw error;
+  }
+  if (payload?.error === 'not_found') return null;
+  if (payload?.error) throw new Error(String(payload.error));
+  const ruc = payload?.ruc;
+  return ruc && typeof ruc === 'object' ? ruc : null;
+}
+
 const SYNC_OK_STATUSES = new Set(['created', 'updated', 'unchanged', 'discarded']);
 const SYNC_ERROR_LABELS = {
   invalid_cedula: 'Cédula inválida (debe tener entre 5 y 12 dígitos)',
@@ -941,6 +962,7 @@ window.RemoteSync = {
   searchEmployerId: remoteSearchEmployerId,
   searchIp: remoteSearchIp,
   searchFuncionario: remoteSearchFuncionario,
+  searchRuc: remoteSearchRuc,
   notifyPdfGenerated: handlePdfNotification,
   fetchAll: remoteFetchAllClients,
   softDelete: remoteSoftDeleteClient,

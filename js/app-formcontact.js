@@ -1015,6 +1015,19 @@ function fcIpsProfile(record) {
   };
 }
 
+// Padrón de RUC (DNIT): nota para el aviso y resumen para el perfil.
+function fcRucNote(ruc) {
+  if (!ruc) return '';
+  const estado = ruc.estado || 'sin estado';
+  const icon = ruc.activo ? '🧾' : '⚠';
+  return ` · ${icon} RUC ${ruc.ruc_completo || ruc.ruc}: ${estado}`;
+}
+
+function fcRucProfile(ruc) {
+  if (!ruc) return null; // se consultó y no figura en el padrón
+  return { estado: ruc.estado || '', activo: Boolean(ruc.activo), razon: ruc.razon_social || '' };
+}
+
 function fcParseLookupProfile(value) {
   try {
     const parsed = JSON.parse(value || '{}');
@@ -1246,6 +1259,15 @@ async function fcSearchByCedula(cedula, { ipsRetry = 0 } = {}) {
     let extraJobsAdded = 0; // trabajos adicionales completados (2 cargos / 2 empleadores)
     let inNomina = false;
     let nominaRecord = null;
+
+    // RUC (padrón DNIT) en paralelo: no bloquea la búsqueda de nómina/IPS.
+    let rucInfo = null;
+    let rucReady = Promise.resolve();
+    if (typeof remote.searchRuc === 'function') {
+      rucReady = remote.searchRuc(cedula).then(r => { rucInfo = r; }).catch(() => {});
+    }
+    const rucResolved = () => { fcUpdateLookupProfile({ ruc: fcRucProfile(rucInfo) }); return fcRucNote(rucInfo); };
+
     showToast('Buscando primero en nómina de funcionarios…', 10000);
     try {
       if (typeof remote.searchFuncionario !== 'function') {
@@ -1344,7 +1366,10 @@ async function fcSearchByCedula(cedula, { ipsRetry = 0 } = {}) {
       showToast('No se encontró en nómina; usando datos IPS validados previamente…', 5000);
     }
 
+    await rucReady;
     if (!isCurrent()) return;
+    const rucNote = rucResolved(); // guarda el RUC en el perfil y arma la nota para el aviso
+
     if (ipsRecords.length) {
       if (!fcShowLookupJson(ipsRecords[0], 'ips', cedula)) {
         showToast('⚠ El resultado IPS no corresponde a la cédula actual; no se aplicó', 5000);
@@ -1365,8 +1390,9 @@ async function fcSearchByCedula(cedula, { ipsRetry = 0 } = {}) {
         `${viability.ok ? '✓' : '⚠'} ${inNomina ? 'Nómina + IPS' : 'Encontrado en IPS'}: ${viability.text}`
           + (funcionariosError ? ' (no se pudo verificar la nómina)' : '')
           + (extraJobsAdded ? ` · ${extraJobsAdded} trabajo(s) adicional(es) completado(s)` : '')
-          + (employerNote ? ` · ${employerNote}` : ''),
-        viability.ok && !employerNote ? 5000 : 9000
+          + (employerNote ? ` · ${employerNote}` : '')
+          + rucNote,
+        viability.ok && !employerNote ? 6000 : 9000
       );
       if (!filled) console.info('[FC] La coincidencia no agregó campos porque ya estaban completos.');
       return;
@@ -1376,13 +1402,13 @@ async function fcSearchByCedula(cedula, { ipsRetry = 0 } = {}) {
     fcSaveData();
     if (inNomina) {
       showToast('✓ Encontrado en nómina; datos completados (no figura en IPS: sin CECOT)'
-        + (extraJobsAdded ? ` · ${extraJobsAdded} trabajo(s) adicional(es)` : ''), 7000);
+        + (extraJobsAdded ? ` · ${extraJobsAdded} trabajo(s) adicional(es)` : '') + rucNote, 7000);
       return;
     }
     showToast(
-      funcionariosError
+      (funcionariosError
         ? '⚠ No potable: sin registro en IPS (no se pudo verificar la nómina)'
-        : '⚠ No potable: no está en nómina ni en IPS',
+        : '⚠ No potable: no está en nómina ni en IPS') + rucNote,
       8000
     );
   } finally {

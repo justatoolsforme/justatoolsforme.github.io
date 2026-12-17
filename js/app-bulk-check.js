@@ -284,18 +284,29 @@
     } : null;
     if (!ipsError && samePerson) profile.ips = ips ? fcIpsProfile(ips) : null;
 
+    // RUC (padrón DNIT): consulta rápida al SQLite, no cuenta para el ritmo de IPS.
+    let ruc = null;
+    try {
+      if (typeof window.RemoteSync.searchRuc === 'function') ruc = await window.RemoteSync.searchRuc(cedula);
+    } catch (error) {
+      if (isLookupDown(error)) throw error;
+      console.warn('[BulkCheck] RUC no verificado para', cedula, error);
+    }
+    if (typeof fcRucProfile === 'function') profile.ruc = fcRucProfile(ruc);
+    const rucNote = typeof fcRucNote === 'function' ? fcRucNote(ruc) : '';
+
     if (nomina) {
       const entity = fcLookupText(nomina.entidad, nomina['fc-empresa']);
       const ipsNote = ipsError ? 'IPS no respondió (sin CECOT)'
         : !samePerson ? 'IPS devuelve otra persona con esta cédula (no se usó)'
           : viability ? `IPS: ${viability.text}`
             : 'no figura en IPS (sin CECOT)';
-      return { code: 'FUNCIONARIO', detail: `En nómina${entity ? ` (${entity})` : ''} · ${ipsNote}`, name, nomina, ips, profile };
+      return { code: 'FUNCIONARIO', detail: `En nómina${entity ? ` (${entity})` : ''} · ${ipsNote}${rucNote}`, name, nomina, ips, profile };
     }
-    if (viability) return { code: viability.code, detail: viability.text, name, nomina, ips, profile };
+    if (viability) return { code: viability.code, detail: viability.text + rucNote, name, nomina, ips, profile };
     return {
       code: 'NO_IPSNOMINA',
-      detail: nominaError ? 'No figura en IPS (no se pudo verificar la nómina)' : 'No está en nómina ni en IPS',
+      detail: (nominaError ? 'No figura en IPS (no se pudo verificar la nómina)' : 'No está en nómina ni en IPS') + rucNote,
       name, nomina, ips, profile
     };
   }

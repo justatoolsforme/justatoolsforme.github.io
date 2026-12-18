@@ -1454,6 +1454,7 @@
           <p class="view-subtitle">Bandeja de clientes sin responder — contestá desde acá</p>
         </div>
         <div class="evo-header-actions">
+          <button id="evochat-respuestas" class="btn btn-secondary btn-sm" type="button" title="Administrar respuestas automáticas (/comando)">💬 Respuestas automáticas</button>
           <button id="evochat-refresh" class="btn btn-secondary btn-sm" type="button">↻ Actualizar</button>
         </div>
       </div>
@@ -1479,10 +1480,13 @@
             <button id="evochat-rech-informal" class="btn btn-sm evo-btn-rech" type="button" disabled title="Marcar el lead como Rechazado · motivo Informal">Rech informal</button>
           </div>
           <div id="evochat-msgs" class="evo-msgs"></div>
-          <footer class="evo-redactor">
-            <textarea id="evochat-text" rows="2" class="evo-textarea" placeholder="Escribí una respuesta…"></textarea>
-            <button id="evochat-send" class="btn btn-primary" type="button" disabled>Enviar</button>
-          </footer>
+          <div class="evo-composer">
+            <div id="evochat-cmd-menu" class="evo-cmd-menu" hidden></div>
+            <footer class="evo-redactor">
+              <textarea id="evochat-text" rows="2" class="evo-textarea" placeholder="Escribí una respuesta…  (tipeá / para usar una respuesta automática)"></textarea>
+              <button id="evochat-send" class="btn btn-primary" type="button" disabled>Enviar</button>
+            </footer>
+          </div>
         </section>
 
         <!-- Columna 3: ficha del cliente -->

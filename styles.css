@@ -2611,6 +2611,53 @@ a.ref-card:hover .ref-arrow { color: var(--accent); }
 .evo-textarea:focus { border-color: var(--accent); box-shadow:0 0 0 3px var(--accent-dim); }
 .evo-redactor .btn { flex:none; border-radius:18px; height:42px; }
 
+/* Composer + menú de comandos (/respuesta) */
+.evo-composer { position:relative; flex:none; }
+.evo-cmd-menu {
+  position:absolute; left:12px; right:12px; bottom:calc(100% + 6px);
+  background: var(--bg-card); border:1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-md); max-height:240px; overflow-y:auto; z-index:40; padding:4px;
+}
+.evo-cmd-menu[hidden] { display:none; }
+.evo-cmd-item { padding:8px 10px; border-radius: var(--radius-sm); cursor:pointer; }
+.evo-cmd-item:hover, .evo-cmd-item.active { background: var(--accent-dim); }
+.evo-cmd-item-cmd { font-family: var(--font-ui); font-weight:700; font-size:13px; color: var(--accent-hover); }
+.evo-cmd-item-prev { font-size:12px; color: var(--text-secondary); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.evo-cmd-empty { padding:10px; font-size:12px; color: var(--text-muted); text-align:center; }
+
+/* Modal de respuestas automáticas */
+.evo-modal-ov {
+  position:fixed; inset:0; background:rgba(0,0,0,.42); z-index:200;
+  display:flex; align-items:center; justify-content:center; padding:20px;
+}
+.evo-modal-ov[hidden] { display:none; }
+.evo-modal {
+  background: var(--bg-card); border-radius: var(--radius); box-shadow: var(--shadow-md);
+  width:min(560px, 100%); max-height:86vh; display:flex; flex-direction:column; overflow:hidden;
+}
+.evo-modal-head {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:14px 18px; border-bottom:1px solid var(--border);
+}
+.evo-modal-head h3 { margin:0; font-family: var(--font-ui); font-size:17px; }
+.evo-modal-x { background:none; border:none; font-size:22px; line-height:1; cursor:pointer; color: var(--text-secondary); }
+.evo-modal-body { padding:16px 18px; overflow-y:auto; display:flex; flex-direction:column; gap:12px; }
+.evo-modal-hint { font-size:12px; color: var(--text-secondary); background: var(--bg-section); border:1px solid var(--border); border-radius: var(--radius-sm); padding:8px 10px; }
+.evo-modal-hint code { background: var(--accent-dim); color: var(--accent-hover); padding:1px 5px; border-radius:4px; font-size:11.5px; }
+.evo-rt-list { display:flex; flex-direction:column; gap:8px; }
+.evo-rt {
+  border:1px solid var(--border); border-radius: var(--radius-sm); padding:10px 12px;
+  display:flex; flex-direction:column; gap:6px; background: var(--bg-section);
+}
+.evo-rt-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.evo-rt-cmd { font-family: var(--font-ui); font-weight:700; font-size:13px; color: var(--accent-hover); }
+.evo-rt-txt { width:100%; box-sizing:border-box; font:inherit; font-size:13px; resize:vertical; min-height:56px; padding:8px; border:1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-primary); }
+.evo-rt-del { background:none; border:none; color:#c0392b; cursor:pointer; font-size:12px; }
+.evo-rt-new { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; border-top:1px dashed var(--border); padding-top:12px; }
+.evo-rt-new input { padding:8px 10px; font:inherit; font-size:13px; border:1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-section); }
+.evo-rt-new .evo-rt-new-cmd { width:140px; }
+.evo-rt-new .evo-rt-new-txt { flex:1; min-width:200px; }
+
 /* ── Columna 3: ficha ── */
 .evo-col-ficha { padding:0; }
 .evo-ficha-head {

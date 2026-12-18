@@ -387,6 +387,30 @@
   }
   function segDel(id) { const o = segStore(); delete o[String(id)]; segSave(o); }
 
+  // ── Respuestas automáticas: plantillas con /comando y campos [CI] [FNAME] [NAME] ──
+  const RESP_KEY = 'tufi_evochat_respuestas';
+  const RESP_DEFAULT = [
+    { cmd: 'saludo', texto: 'Hola [FNAME]! 👋 Gracias por escribirnos. ¿En qué te puedo ayudar?' },
+  ];
+  function respStore() {
+    try { const a = JSON.parse(localStorage.getItem(RESP_KEY) || 'null'); return Array.isArray(a) ? a : RESP_DEFAULT.slice(); }
+    catch { return RESP_DEFAULT.slice(); }
+  }
+  function respSave(a) { try { localStorage.setItem(RESP_KEY, JSON.stringify(a)); } catch {} }
+  function cleanCmd(s) { return String(s || '').trim().toLowerCase().replace(/^\//, '').replace(/[^a-z0-9_-]/g, ''); }
+
+  // Reemplaza [CI] [FNAME] [NAME] con los datos del lead; si falta el dato,
+  // deja el token visible para completarlo a mano.
+  function fillTemplate(texto, lead) {
+    const nombre = String(lead?.nombre || lead?.nombre_cliente || '').trim();
+    const fname = nombre ? nombre.split(/\s+/)[0] : '';
+    const ci = lead?.cedula || lead?.ci || '';
+    return String(texto || '')
+      .replace(/\[FNAME\]/gi, fname || '[FNAME]')
+      .replace(/\[NAME\]/gi, nombre || '[NAME]')
+      .replace(/\[CI\]/gi, ci ? String(ci) : '[CI]');
+  }
+
   // La estructura (sección #view-evochat con lista/chat/ficha) vive estática en
   // index.html. Acá sólo cableamos los eventos una sola vez.
   function ensureEvochatView() {
@@ -398,10 +422,61 @@
     document.getElementById('evochat-send')?.addEventListener('click', sendReply);
     document.getElementById('evochat-seguimiento')?.addEventListener('click', toggleSeguimiento);
     document.getElementById('evochat-rech-informal')?.addEventListener('click', rechInformal);
+    document.getElementById('evochat-respuestas')?.addEventListener('click', openRespuestasModal);
     const ta = document.getElementById('evochat-text');
-    if (ta) ta.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendReply(); }
-    });
+    if (ta) {
+      ta.addEventListener('input', onComposerInput);
+      ta.addEventListener('keydown', onComposerKeydown);
+      ta.addEventListener('blur', () => setTimeout(hideCmdMenu, 150));
+    }
+  }
+
+  // ── Menú de comandos en el redactor ───────────────────────────────────────
+  let cmdActive = -1, cmdMatches = [];
+  function hideCmdMenu() { const m = document.getElementById('evochat-cmd-menu'); if (m) { m.hidden = true; m.innerHTML = ''; } cmdActive = -1; cmdMatches = []; }
+
+  function onComposerInput(e) {
+    const val = e.target.value;
+    const m = /^\/([a-z0-9_-]*)$/i.exec(val.trim());
+    if (!m) return hideCmdMenu();
+    const q = cleanCmd(m[1]);
+    cmdMatches = respStore().filter(r => !q || cleanCmd(r.cmd).startsWith(q));
+    renderCmdMenu();
+  }
+
+  function renderCmdMenu() {
+    const box = document.getElementById('evochat-cmd-menu');
+    if (!box) return;
+    if (!cmdMatches.length) { box.innerHTML = '<div class="evo-cmd-empty">Sin respuestas. Creá una en "Respuestas automáticas".</div>'; box.hidden = false; return; }
+    if (cmdActive < 0 || cmdActive >= cmdMatches.length) cmdActive = 0;
+    box.innerHTML = cmdMatches.map((r, i) => `
+      <div class="evo-cmd-item${i === cmdActive ? ' active' : ''}" data-i="${i}">
+        <div class="evo-cmd-item-cmd">/${esc(cleanCmd(r.cmd))}</div>
+        <div class="evo-cmd-item-prev">${esc(fillTemplate(r.texto, evochatLead))}</div>
+      </div>`).join('');
+    box.hidden = false;
+    box.querySelectorAll('.evo-cmd-item').forEach(el =>
+      el.addEventListener('mousedown', ev => { ev.preventDefault(); pickCmd(Number(el.dataset.i)); }));
+  }
+
+  function pickCmd(i) {
+    const r = cmdMatches[i];
+    if (!r) return;
+    const ta = document.getElementById('evochat-text');
+    if (ta) { ta.value = fillTemplate(r.texto, evochatLead); ta.focus(); }
+    hideCmdMenu();
+  }
+
+  function onComposerKeydown(e) {
+    const menu = document.getElementById('evochat-cmd-menu');
+    const open = menu && !menu.hidden && cmdMatches.length;
+    if (open) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); cmdActive = (cmdActive + 1) % cmdMatches.length; renderCmdMenu(); return; }
+      if (e.key === 'ArrowUp')   { e.preventDefault(); cmdActive = (cmdActive - 1 + cmdMatches.length) % cmdMatches.length; renderCmdMenu(); return; }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); pickCmd(cmdActive); return; }
+      if (e.key === 'Escape') { e.preventDefault(); hideCmdMenu(); return; }
+    }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendReply(); }
   }
 
   let pendientesCache = [];
@@ -566,6 +641,68 @@
       if (e.status === 401) { sessionActive = false; notifySession(); showToast('⚠ Sesión del CRM vencida: iniciá sesión de nuevo'); }
       else showToast('⚠ No se pudo rechazar: ' + (e?.data?.message || e.message));
     } finally { if (btn) { btn.textContent = 'Rech informal'; } updateChatActions(); }
+  }
+
+  // ── Modal: administrar respuestas automáticas ────────────────────────────
+  function openRespuestasModal() {
+    let ov = document.getElementById('evochat-resp-modal');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'evochat-resp-modal'; ov.className = 'evo-modal-ov'; ov.hidden = true;
+      document.body.appendChild(ov);
+      ov.addEventListener('mousedown', e => { if (e.target === ov) ov.hidden = true; });
+    }
+    renderRespModal(ov);
+    ov.hidden = false;
+  }
+
+  function renderRespModal(ov) {
+    const list = respStore();
+    ov.innerHTML = `
+      <div class="evo-modal">
+        <div class="evo-modal-head">
+          <h3>💬 Respuestas automáticas</h3>
+          <button type="button" class="evo-modal-x" data-x>×</button>
+        </div>
+        <div class="evo-modal-body">
+          <div class="evo-modal-hint">En el chat tipeá <code>/comando</code> para elegir una respuesta. Campos que se completan solos con los datos del cliente: <code>[CI]</code> cédula · <code>[FNAME]</code> primer nombre · <code>[NAME]</code> nombre completo.</div>
+          <div class="evo-rt-list">
+            ${list.length ? list.map((r, i) => `
+              <div class="evo-rt" data-i="${i}">
+                <div class="evo-rt-top">
+                  <span class="evo-rt-cmd">/${esc(cleanCmd(r.cmd))}</span>
+                  <button type="button" class="evo-rt-del" data-del="${i}">Eliminar</button>
+                </div>
+                <textarea class="evo-rt-txt" data-txt="${i}">${esc(r.texto)}</textarea>
+              </div>`).join('') : '<div class="evo-cmd-empty">Todavía no hay respuestas.</div>'}
+          </div>
+          <div class="evo-rt-new">
+            <input type="text" class="evo-rt-new-cmd" placeholder="comando (ej: saludo)" maxlength="24">
+            <input type="text" class="evo-rt-new-txt" placeholder="Mensaje con [FNAME], [NAME] o [CI]…">
+            <button type="button" class="btn btn-primary btn-sm" data-add>Agregar</button>
+          </div>
+        </div>
+      </div>`;
+
+    ov.querySelector('[data-x]').addEventListener('click', () => { ov.hidden = true; });
+    // Guardar ediciones de texto al perder foco
+    ov.querySelectorAll('.evo-rt-txt').forEach(ta => ta.addEventListener('change', () => {
+      const i = Number(ta.dataset.txt); const a = respStore();
+      if (a[i]) { a[i].texto = ta.value; respSave(a); }
+    }));
+    ov.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
+      const i = Number(b.dataset.del); const a = respStore(); a.splice(i, 1); respSave(a); renderRespModal(ov);
+    }));
+    ov.querySelector('[data-add]').addEventListener('click', () => {
+      const cmd = cleanCmd(ov.querySelector('.evo-rt-new-cmd').value);
+      const texto = ov.querySelector('.evo-rt-new-txt').value.trim();
+      if (!cmd) { showToast('⚠ Poné un nombre de comando'); return; }
+      if (!texto) { showToast('⚠ Poné el texto de la respuesta'); return; }
+      const a = respStore();
+      const ex = a.findIndex(r => cleanCmd(r.cmd) === cmd);
+      if (ex >= 0) a[ex].texto = texto; else a.push({ cmd, texto });
+      respSave(a); renderRespModal(ov);
+    });
   }
 
   // ── arranque ────────────────────────────────────────────────────────────────

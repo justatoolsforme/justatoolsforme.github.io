@@ -2486,10 +2486,14 @@ a.ref-card:hover .ref-arrow { color: var(--accent); }
   height: 100vh;
   padding: 22px 26px;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
   overflow: hidden;
   animation: none;
+}
+/* display:flex SOLO cuando la vista está activa; si no, hereda el
+   display:none de .view (si no, EVOCHAT aparece al pie de las demás vistas). */
+#view-evochat.view.active {
+  display: flex;
+  flex-direction: column;
 }
 #view-evochat .view-header {
   display:flex; align-items:flex-start; justify-content:space-between; gap:12px;

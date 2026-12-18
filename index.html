@@ -1446,6 +1446,48 @@
       </div>
     </section>
 
+    <!-- ══════════════════════ EVOCHAT (Bandeja estilo CRM) ══════════════════════ -->
+    <section class="view" id="view-evochat">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">EVOCHAT</h1>
+          <p class="view-subtitle">Bandeja de clientes sin responder — contestá desde acá</p>
+        </div>
+        <div class="evo-header-actions">
+          <button id="evochat-refresh" class="btn btn-secondary btn-sm" type="button">↻ Actualizar</button>
+        </div>
+      </div>
+
+      <div class="evo-bandeja">
+        <!-- Columna 1: lista de conversaciones -->
+        <aside class="evo-col evo-col-lista">
+          <div class="evo-lista-top">
+            <input id="evochat-q" type="text" class="evo-search" placeholder="Filtrar clientes…" autocomplete="off">
+          </div>
+          <div id="evochat-items" class="evo-items">
+            <div class="evo-empty">Iniciá sesión en EVOAPI (pestaña Sync) y actualizá.</div>
+          </div>
+        </aside>
+
+        <!-- Columna 2: chat -->
+        <section class="evo-col evo-col-chat">
+          <header id="evochat-chat-head" class="evo-chat-head">
+            <span class="evo-chat-head-name">Elegí un cliente de la lista</span>
+          </header>
+          <div id="evochat-msgs" class="evo-msgs"></div>
+          <footer class="evo-redactor">
+            <textarea id="evochat-text" rows="2" class="evo-textarea" placeholder="Escribí una respuesta…"></textarea>
+            <button id="evochat-send" class="btn btn-primary" type="button" disabled>Enviar</button>
+          </footer>
+        </section>
+
+        <!-- Columna 3: ficha del cliente -->
+        <aside class="evo-col evo-col-ficha" id="evochat-ficha">
+          <div class="evo-ficha-empty">Sin cliente seleccionado</div>
+        </aside>
+      </div>
+    </section>
+
   </main>
 </div>
 

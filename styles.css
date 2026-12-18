@@ -2477,3 +2477,104 @@ a.ref-card:hover .ref-arrow { color: var(--accent); }
 .esd-auth-editor textarea { width: 100%; resize: vertical; font: inherit; font-size: 13px; line-height: 1.4; }
 .esd-auth-hint { font-size: 11.5px; color: var(--text-muted); }
 .esd-auth-editor-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+
+/* ══════════════════════ EVOCHAT — Bandeja estilo CRM ══════════════════════ */
+#view-evochat .view-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.evo-header-actions { display:flex; gap:8px; flex:none; }
+
+.evo-bandeja {
+  display:grid;
+  grid-template-columns: 300px 1fr 280px;
+  gap:14px;
+  align-items:stretch;
+  height: calc(100vh - 170px);
+  min-height: 460px;
+}
+.evo-col {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  min-height:0;
+}
+
+/* Columna lista */
+.evo-lista-top { padding:10px; border-bottom:1px solid var(--border); }
+.evo-search {
+  width:100%; padding:8px 10px; font:inherit; font-size:13px;
+  border:1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg-section); color: var(--text-primary); outline:none;
+  transition: border-color var(--t) var(--ease);
+}
+.evo-search:focus { border-color: var(--accent); }
+.evo-items { flex:1; overflow-y:auto; min-height:0; }
+.evo-empty, .evo-ficha-empty {
+  padding:18px 14px; font-size:12.5px; color: var(--text-muted); text-align:center;
+}
+.evo-item {
+  padding:11px 12px; border-bottom:1px solid var(--border);
+  cursor:pointer; transition: background var(--t) var(--ease);
+  display:flex; flex-direction:column; gap:3px;
+}
+.evo-item:hover { background: var(--accent-dim); }
+.evo-item.active { background: var(--accent-dim); box-shadow: inset 3px 0 0 var(--accent); }
+.evo-item-name { font-family: var(--font-ui); font-weight:600; font-size:13px; color: var(--text-primary); }
+.evo-item-text {
+  font-size:12px; color: var(--text-secondary);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.evo-item-etapa {
+  align-self:flex-start; font-size:10.5px; color: var(--text-secondary);
+  background: var(--bg-section); border:1px solid var(--border);
+  padding:1px 7px; border-radius:999px; margin-top:2px;
+}
+
+/* Columna chat */
+.evo-chat-head {
+  padding:12px 14px; border-bottom:1px solid var(--border);
+  display:flex; align-items:center; gap:8px; flex:none;
+}
+.evo-chat-head-name { font-family: var(--font-ui); font-weight:600; font-size:14px; color: var(--text-primary); }
+.evo-msgs {
+  flex:1; overflow-y:auto; min-height:0;
+  padding:14px; display:flex; flex-direction:column; gap:7px;
+  background: var(--bg-main);
+}
+.evo-bubble {
+  max-width:76%; padding:7px 10px; border-radius:12px; font-size:13px; line-height:1.4;
+  border:1px solid var(--border); box-shadow: var(--shadow-sm); word-wrap:break-word;
+}
+.evo-bubble-in  { align-self:flex-start; background: var(--bg-card); border-bottom-left-radius:4px; }
+.evo-bubble-out { align-self:flex-end;  background: var(--accent-dim); border-color: var(--accent-border); border-bottom-right-radius:4px; }
+.evo-bubble-time { font-size:10px; color: var(--text-muted); text-align:right; margin-top:3px; }
+.evo-redactor {
+  flex:none; display:flex; gap:8px; padding:10px; border-top:1px solid var(--border);
+  background: var(--bg-card);
+}
+.evo-textarea {
+  flex:1; padding:8px 10px; font:inherit; font-size:13px; resize:vertical; min-height:40px;
+  border:1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg-section); color: var(--text-primary); outline:none;
+  transition: border-color var(--t) var(--ease);
+}
+.evo-textarea:focus { border-color: var(--accent); }
+
+/* Columna ficha */
+.evo-col-ficha { padding:0; }
+.evo-ficha-head {
+  padding:12px 14px; border-bottom:1px solid var(--border);
+  font-family: var(--font-ui); font-weight:600; font-size:14px; color: var(--text-primary);
+}
+.evo-ficha-body { padding:12px 14px; overflow-y:auto; display:flex; flex-direction:column; gap:9px; }
+.evo-ficha-row { display:flex; flex-direction:column; gap:1px; }
+.evo-ficha-k { font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color: var(--text-muted); }
+.evo-ficha-v { font-size:13px; color: var(--text-primary); word-wrap:break-word; }
+
+@media (max-width: 980px) {
+  .evo-bandeja { grid-template-columns: 1fr; height:auto; }
+  .evo-col-lista { max-height:340px; }
+  .evo-col-chat  { min-height:420px; }
+}

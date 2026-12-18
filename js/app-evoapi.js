@@ -387,6 +387,7 @@
 
   let pendientesCache = [];
   function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function initial(s) { const t = String(s ?? '').trim(); return t ? t[0] : '?'; }
 
   async function loadPendientes() {
     const box = document.getElementById('evochat-items');
@@ -412,10 +413,14 @@
     if (!items.length) { box.innerHTML = '<div class="evo-empty">Sin clientes sin responder.</div>'; return; }
     box.innerHTML = items.map(c => {
       const id = convId(c);
+      const name = convName(c);
       return `<div class="evo-item${String(id) === evochatCurrent ? ' active' : ''}" data-id="${esc(id)}">
-        <div class="evo-item-name">${esc(convName(c))}</div>
-        <div class="evo-item-text">${esc(convText(c))}</div>
-        ${c.etapa ? `<span class="evo-item-etapa">${esc(c.etapa)}</span>` : ''}
+        <div class="evo-avatar">${esc(initial(name))}</div>
+        <div class="evo-item-main">
+          <div class="evo-item-name">${esc(name)}</div>
+          <div class="evo-item-text">${esc(convText(c))}</div>
+          ${c.etapa ? `<span class="evo-item-etapa">${esc(c.etapa)}</span>` : ''}
+        </div>
       </div>`;
     }).join('');
     box.querySelectorAll('.evo-item').forEach(el => el.addEventListener('click', () => openChat(el.dataset.id)));
@@ -446,11 +451,16 @@
     const sendBtn = document.getElementById('evochat-send');
     document.querySelectorAll('#evochat-items .evo-item').forEach(el =>
       el.classList.toggle('active', el.dataset.id === evochatCurrent));
-    if (msgs) msgs.innerHTML = '<div class="evo-empty">Cargando chat…</div>';
+    if (msgs) msgs.innerHTML = '<div class="evo-msgs-center">Cargando chat…</div>';
     try {
       const r = await EvoApi.chat(leadId);
       const lead = r?.lead || {};
-      if (head) head.innerHTML = `<span class="evo-chat-head-name">${esc(lead.nombre || lead.telefono || ('lead ' + leadId))}</span>${lead.telefono ? `<span class="evo-item-etapa">${esc(lead.telefono)}</span>` : ''}`;
+      const name = lead.nombre || lead.telefono || ('lead ' + leadId);
+      if (head) head.innerHTML = `<div class="evo-avatar">${esc(initial(name))}</div>
+        <div class="evo-chat-head-info">
+          <span class="evo-chat-head-name">${esc(name)}</span>
+          ${lead.telefono ? `<span class="evo-chat-head-sub">${esc(lead.telefono)}</span>` : ''}
+        </div>`;
       renderFicha(lead);
       const list = Array.isArray(r?.mensajes) ? r.mensajes.slice(-40) : [];
       if (msgs) msgs.innerHTML = list.map(m => {
@@ -459,11 +469,11 @@
           <div>${esc(m.texto || m.text || '')}</div>
           <div class="evo-bubble-time">${esc((m.fecha || '').toString().replace('T', ' ').slice(0, 16))}</div>
         </div>`;
-      }).join('') || '<div class="evo-empty">Sin mensajes.</div>';
+      }).join('') || '<div class="evo-msgs-center">Sin mensajes.</div>';
       if (msgs) msgs.scrollTop = msgs.scrollHeight;
       if (sendBtn) sendBtn.disabled = false;
     } catch (e) {
-      if (msgs) msgs.innerHTML = `<div class="evo-empty" style="color:#c0392b">No se pudo abrir: ${esc(e?.data?.message || e.message)}</div>`;
+      if (msgs) msgs.innerHTML = `<div class="evo-msgs-center" style="color:#c0392b">No se pudo abrir: ${esc(e?.data?.message || e.message)}</div>`;
     }
   }
 

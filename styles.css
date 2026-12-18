@@ -2560,6 +2560,7 @@ a.ref-card:hover .ref-arrow { color: var(--accent); }
   background: var(--bg-section); border:1px solid var(--border);
   padding:2px 8px; border-radius:999px; white-space:nowrap;
 }
+.evo-chip-seg { color: var(--accent-hover); background: var(--accent-dim); border-color: var(--accent-border); font-weight:600; }
 
 /* ── Columna 2: chat ── */
 .evo-chat-head {
@@ -2569,6 +2570,18 @@ a.ref-card:hover .ref-arrow { color: var(--accent); }
 .evo-chat-head-info { min-width:0; display:flex; flex-direction:column; gap:1px; }
 .evo-chat-head-name { font-family: var(--font-ui); font-weight:600; font-size:14.5px; color: var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .evo-chat-head-sub  { font-size:12px; color: var(--text-secondary); }
+.evo-chat-actions {
+  flex:none; display:flex; gap:8px; flex-wrap:wrap; align-items:center;
+  padding:8px 14px; border-bottom:1px solid var(--border); background: var(--bg-section);
+}
+.evo-chat-actions .btn:disabled { opacity:.5; cursor:not-allowed; }
+.evo-btn-rech {
+  background:#fff; color:#c0392b; border:1px solid #e3b4ae;
+}
+.evo-btn-rech:hover:not(:disabled) { background:#c0392b; color:#fff; border-color:#c0392b; }
+#evochat-seguimiento.active {
+  background: var(--accent); color:#fff; border-color: var(--accent-hover);
+}
 .evo-msgs {
   flex:1; overflow-y:auto; min-height:0;
   padding:16px 18px; display:flex; flex-direction:column; gap:8px;

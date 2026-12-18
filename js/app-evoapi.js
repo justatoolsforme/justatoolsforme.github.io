@@ -369,6 +369,23 @@
   }
 
   let evochatCurrent = null; // lead id abierto
+  let evochatLead = null;    // datos del lead abierto (para cédula/seguimiento)
+
+  // ── Seguimiento: conversaciones fijadas localmente, siguen en la lista de
+  //    EVOCHAT aunque ya se haya respondido (persisten en localStorage). ─────
+  const SEG_KEY = 'tufi_evochat_seguimiento';
+  function segStore() {
+    try { const o = JSON.parse(localStorage.getItem(SEG_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; }
+    catch { return {}; }
+  }
+  function segSave(o) { try { localStorage.setItem(SEG_KEY, JSON.stringify(o)); } catch {} }
+  function segHas(id) { return !!segStore()[String(id)]; }
+  function segSet(conv) {
+    const o = segStore(); const id = String(convId(conv));
+    o[id] = { id, nombre: convName(conv), telefono: conv.telefono || conv.wa_id || '', etapa: conv.etapa || '' };
+    segSave(o);
+  }
+  function segDel(id) { const o = segStore(); delete o[String(id)]; segSave(o); }
 
   // La estructura (sección #view-evochat con lista/chat/ficha) vive estática en
   // index.html. Acá sólo cableamos los eventos una sola vez.
@@ -379,6 +396,8 @@
     document.getElementById('evochat-refresh')?.addEventListener('click', loadPendientes);
     document.getElementById('evochat-q')?.addEventListener('input', renderEvochatItems);
     document.getElementById('evochat-send')?.addEventListener('click', sendReply);
+    document.getElementById('evochat-seguimiento')?.addEventListener('click', toggleSeguimiento);
+    document.getElementById('evochat-rech-informal')?.addEventListener('click', rechInformal);
     const ta = document.getElementById('evochat-text');
     if (ta) ta.addEventListener('keydown', e => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendReply(); }
@@ -409,17 +428,24 @@
     const box = document.getElementById('evochat-items');
     if (!box) return;
     const q = (document.getElementById('evochat-q')?.value || '').toLowerCase().trim();
-    const items = pendientesCache.filter(c => !q || `${convName(c)} ${convText(c)}`.toLowerCase().includes(q));
+    // Pendientes + conversaciones en seguimiento que no estén ya en la lista.
+    const seg = segStore();
+    const presentes = new Set(pendientesCache.map(c => String(convId(c))));
+    const extra = Object.values(seg).filter(s => !presentes.has(String(s.id)));
+    const all = pendientesCache.concat(extra);
+    const items = all.filter(c => !q || `${convName(c)} ${convText(c)}`.toLowerCase().includes(q));
     if (!items.length) { box.innerHTML = '<div class="evo-empty">Sin clientes sin responder.</div>'; return; }
     box.innerHTML = items.map(c => {
       const id = convId(c);
       const name = convName(c);
+      const enSeg = segHas(id);
       return `<div class="evo-item${String(id) === evochatCurrent ? ' active' : ''}" data-id="${esc(id)}">
         <div class="evo-avatar">${esc(initial(name))}</div>
         <div class="evo-item-main">
-          <div class="evo-item-name">${esc(name)}</div>
+          <div class="evo-item-name">${enSeg ? '★ ' : ''}${esc(name)}</div>
           <div class="evo-item-text">${esc(convText(c))}</div>
           ${c.etapa ? `<span class="evo-item-etapa">${esc(c.etapa)}</span>` : ''}
+          ${enSeg ? '<span class="evo-chip evo-chip-seg">seguimiento</span>' : ''}
         </div>
       </div>`;
     }).join('');
@@ -444,6 +470,14 @@
       }</div>`;
   }
 
+  function updateChatActions() {
+    const open = !!evochatCurrent;
+    const seg = document.getElementById('evochat-seguimiento');
+    const rech = document.getElementById('evochat-rech-informal');
+    if (seg) { seg.disabled = !open; seg.classList.toggle('active', open && segHas(evochatCurrent)); seg.textContent = (open && segHas(evochatCurrent)) ? '★ En seguimiento' : '★ Seguimiento'; }
+    if (rech) rech.disabled = !open;
+  }
+
   async function openChat(leadId) {
     evochatCurrent = String(leadId);
     const head = document.getElementById('evochat-chat-head');
@@ -455,6 +489,8 @@
     try {
       const r = await EvoApi.chat(leadId);
       const lead = r?.lead || {};
+      evochatLead = lead;
+      updateChatActions();
       const name = lead.nombre || lead.telefono || ('lead ' + leadId);
       if (head) head.innerHTML = `<div class="evo-avatar">${esc(initial(name))}</div>
         <div class="evo-chat-head-info">
@@ -491,6 +527,45 @@
     } catch (e) {
       showToast('⚠ No se pudo enviar: ' + (e?.data?.message || e.message));
     } finally { if (btn) btn.disabled = false; }
+  }
+
+  // Fija/quita la conversación abierta del seguimiento (queda en la lista de
+  // EVOCHAT aunque ya se haya respondido).
+  function toggleSeguimiento() {
+    if (!evochatCurrent) { showToast('⚠ Elegí un cliente'); return; }
+    if (segHas(evochatCurrent)) {
+      segDel(evochatCurrent);
+      showToast('Quitado de seguimiento');
+    } else {
+      const base = evochatLead && convId(evochatLead) ? evochatLead : { id: evochatCurrent };
+      segSet(base);
+      showToast('★ En seguimiento — queda fijado en EVOCHAT');
+    }
+    updateChatActions();
+    renderEvochatItems();
+  }
+
+  // Marca el lead abierto como Rechazado con motivo "Informal".
+  async function rechInformal() {
+    if (!evochatCurrent) { showToast('⚠ Elegí un cliente'); return; }
+    if (!sessionActive) { showToast('⚠ Iniciá sesión en EVOAPI (pestaña Sync)'); return; }
+    const nombre = (evochatLead && (evochatLead.nombre || evochatLead.telefono)) || ('lead ' + evochatCurrent);
+    if (!confirm(`¿Marcar a "${nombre}" como RECHAZADO (motivo: Informal)?\nEsta acción no se puede deshacer en el CRM.`)) return;
+    const btn = document.getElementById('evochat-rech-informal');
+    if (btn) { btn.disabled = true; btn.textContent = 'Rechazando…'; }
+    const cambios = { etapa: 'rechazado', entidades: [], motivo: 'Informal', motivo_nota: '' };
+    const ced = evochatLead && (evochatLead.cedula || evochatLead.ci);
+    if (ced) cambios.cedula = String(ced);
+    try {
+      await EvoApi.actualizarLead(evochatCurrent, cambios);
+      showToast('✓ Lead marcado como Rechazado (Informal)');
+      segDel(evochatCurrent);
+      pendientesCache = pendientesCache.filter(c => String(convId(c)) !== String(evochatCurrent));
+      renderEvochatItems();
+    } catch (e) {
+      if (e.status === 401) { sessionActive = false; notifySession(); showToast('⚠ Sesión del CRM vencida: iniciá sesión de nuevo'); }
+      else showToast('⚠ No se pudo rechazar: ' + (e?.data?.message || e.message));
+    } finally { if (btn) { btn.textContent = 'Rech informal'; } updateChatActions(); }
   }
 
   // ── arranque ────────────────────────────────────────────────────────────────

@@ -422,7 +422,6 @@
     document.getElementById('evochat-send')?.addEventListener('click', sendReply);
     document.getElementById('evochat-seguimiento')?.addEventListener('click', toggleSeguimiento);
     document.getElementById('evochat-rech-informal')?.addEventListener('click', rechInformal);
-    document.getElementById('evochat-respuestas')?.addEventListener('click', openRespuestasModal);
     const ta = document.getElementById('evochat-text');
     if (ta) {
       ta.addEventListener('input', onComposerInput);
@@ -713,6 +712,15 @@
       btn.addEventListener('click', () => { ensureEvochatView(); activateView('evochat'); loadPendientes(); });
     }
   }
+
+  // Delegación robusta: el botón de respuestas abre el modal aunque el cableado
+  // directo no se haya ejecutado (p. ej. por orden de carga o caché).
+  document.addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('#evochat-respuestas')) {
+      e.preventDefault();
+      openRespuestasModal();
+    }
+  });
 
   function boot() {
     ensureLoginPanel();

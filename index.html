@@ -6,7 +6,7 @@
   <title>TUFI Tools</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261222c">
+  <link rel="stylesheet" href="styles.css?v=20261222d">
 </head>
 <body>
 <div class="layout">
@@ -1464,6 +1464,10 @@
         <aside class="evo-col evo-col-lista">
           <div class="evo-lista-top">
             <input id="evochat-q" type="text" class="evo-search" placeholder="Filtrar clientes…" autocomplete="off">
+            <div class="evo-filtros" role="tablist">
+              <button id="evochat-f-pendientes" class="evo-filtro active" type="button" data-modo="pendientes">Sin responder</button>
+              <button id="evochat-f-verificar" class="evo-filtro" type="button" data-modo="verificar" title="Clientes que quedaron en 'un momento te verifico' y no respondieron">⏳ Verificar</button>
+            </div>
           </div>
           <div id="evochat-items" class="evo-items">
             <div class="evo-empty">Iniciá sesión en EVOAPI (pestaña Sync) y actualizá.</div>
@@ -1530,6 +1534,6 @@
 <script src="js/app-calculadora.js"></script>
 <script src="js/app-remote-sync.js"></script>
 <script src="js/app-bulk-check.js"></script>
-<script src="js/app-evoapi.js?v=20261222c"></script>
+<script src="js/app-evoapi.js?v=20261222d"></script>
 </body>
 </html>

@@ -2542,6 +2542,15 @@ a.ref-card:hover .ref-arrow { color: var(--accent); }
   transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease);
 }
 .evo-search:focus { border-color: var(--accent); box-shadow:0 0 0 3px var(--accent-dim); }
+.evo-filtros { display:flex; gap:6px; margin-top:8px; }
+.evo-filtro {
+  flex:1; padding:6px 10px; font:inherit; font-size:12px; cursor:pointer;
+  border:1px solid var(--border); border-radius:999px;
+  background: var(--bg-section); color: var(--text-secondary);
+  transition: all var(--t) var(--ease); white-space:nowrap;
+}
+.evo-filtro:hover { border-color: var(--accent); color: var(--text-primary); }
+.evo-filtro.active { background: var(--accent); border-color: var(--accent); color:#fff; font-weight:600; }
 .evo-items { flex:1; overflow-y:auto; min-height:0; }
 .evo-empty, .evo-ficha-empty {
   padding:24px 16px; font-size:12.5px; color: var(--text-muted); text-align:center; line-height:1.5;
@@ -2565,6 +2574,7 @@ a.ref-card:hover .ref-arrow { color: var(--accent); }
   padding:2px 8px; border-radius:999px; white-space:nowrap;
 }
 .evo-chip-seg { color: var(--accent-hover); background: var(--accent-dim); border-color: var(--accent-border); font-weight:600; }
+.evo-chip-verif { color:#9a6b00; background:#fff4d6; border-color:#f0d58a; font-weight:600; }
 
 /* ── Columna 2: chat ── */
 .evo-chat-head {

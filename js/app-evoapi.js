@@ -58,6 +58,7 @@
       const qs = q.toString();
       return evoFetch('/evoapi/pendientes' + (qs ? '?' + qs : ''));
     },
+    verificar: () => evoFetch('/evoapi/verificar', { timeoutMs: 75000 }),
     actualizarLead: (leadId, cambios) => evoFetch('/evoapi/lead/' + encodeURIComponent(leadId), { method: 'POST', body: { cambios } }),
     enviarMensaje: (leadId, texto, responder = null) => evoFetch('/evoapi/mensaje/' + encodeURIComponent(leadId), { method: 'POST', body: responder ? { texto, responder } : { texto } }),
     // Bot de seguimiento (Gemini) — control desde Sync
@@ -371,6 +372,7 @@
   const BOT_TEXTAREAS = [
     ['texto_saludo', 'Saludo (pide cédula)'],
     ['texto_saludo_recordatorio', 'Recordatorio del saludo'],
+    ['texto_saludo_verifico', 'Saludo si ya dio la cédula (“…un momento te verifico”)'],
     ['texto_requisitos_tufi', 'Requisitos TU FINANCIERA (tras el monto)'],
     ['texto_requisitos_serfin', 'Requisitos SERFIN (tras el monto)'],
     ['texto_serfin_sin_liquidacion', 'SERFIN: aclaración si no hay liquidación'],
@@ -585,8 +587,10 @@
     const view = document.getElementById('view-evochat');
     if (!view || view._evoWired) return;
     view._evoWired = true;
-    document.getElementById('evochat-refresh')?.addEventListener('click', loadPendientes);
+    document.getElementById('evochat-refresh')?.addEventListener('click', loadEvochat);
     document.getElementById('evochat-q')?.addEventListener('input', renderEvochatItems);
+    document.getElementById('evochat-f-pendientes')?.addEventListener('click', () => setEvochatModo('pendientes'));
+    document.getElementById('evochat-f-verificar')?.addEventListener('click', () => setEvochatModo('verificar'));
     document.getElementById('evochat-send')?.addEventListener('click', sendReply);
     document.getElementById('evochat-seguimiento')?.addEventListener('click', toggleSeguimiento);
     document.getElementById('evochat-rech-informal')?.addEventListener('click', rechInformal);
@@ -647,19 +651,31 @@
   }
 
   let pendientesCache = [];
+  let evochatModo = 'pendientes'; // 'pendientes' | 'verificar'
   function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function initial(s) { const t = String(s ?? '').trim(); return t ? t[0] : '?'; }
 
-  async function loadPendientes() {
+  // Carga la lista según el modo activo (sin responder / verificar).
+  async function loadEvochat() {
     const box = document.getElementById('evochat-items');
     if (box) box.innerHTML = '<div class="evo-empty">Cargando…</div>';
     try {
-      const r = await EvoApi.pendientes({ actividad: 'sin_respuesta' });
+      const r = evochatModo === 'verificar'
+        ? await EvoApi.verificar()
+        : await EvoApi.pendientes({ actividad: 'sin_respuesta' });
       pendientesCache = Array.isArray(r?.conversaciones) ? r.conversaciones : [];
       renderEvochatItems();
     } catch (e) {
       if (box) box.innerHTML = `<div class="evo-empty" style="color:#c0392b">No se pudo cargar: ${esc(e?.data?.message || e.message)}</div>`;
     }
+  }
+  const loadPendientes = loadEvochat; // alias (compatibilidad)
+
+  function setEvochatModo(modo) {
+    evochatModo = (modo === 'verificar') ? 'verificar' : 'pendientes';
+    document.querySelectorAll('.evo-filtro').forEach(b =>
+      b.classList.toggle('active', b.dataset.modo === evochatModo));
+    loadEvochat();
   }
 
   function convName(c) { return c.nombre || c.nombre_cliente || c.telefono || c.wa_id || ('lead ' + (c.id || c.leadId || '')); }
@@ -670,13 +686,23 @@
     const box = document.getElementById('evochat-items');
     if (!box) return;
     const q = (document.getElementById('evochat-q')?.value || '').toLowerCase().trim();
-    // Pendientes + conversaciones en seguimiento que no estén ya en la lista.
-    const seg = segStore();
-    const presentes = new Set(pendientesCache.map(c => String(convId(c))));
-    const extra = Object.values(seg).filter(s => !presentes.has(String(s.id)));
-    const all = pendientesCache.concat(extra);
+    const verificarMode = evochatModo === 'verificar';
+    // En "sin responder" sumamos las conversaciones en seguimiento que no estén en la
+    // lista; en "verificar" mostramos sólo las que devuelve el endpoint.
+    let all = pendientesCache;
+    if (!verificarMode) {
+      const seg = segStore();
+      const presentes = new Set(pendientesCache.map(c => String(convId(c))));
+      const extra = Object.values(seg).filter(s => !presentes.has(String(s.id)));
+      all = pendientesCache.concat(extra);
+    }
     const items = all.filter(c => !q || `${convName(c)} ${convText(c)}`.toLowerCase().includes(q));
-    if (!items.length) { box.innerHTML = '<div class="evo-empty">Sin clientes sin responder.</div>'; return; }
+    if (!items.length) {
+      box.innerHTML = `<div class="evo-empty">${verificarMode
+        ? 'Nadie quedó esperando en “un momento te verifico”. 👌'
+        : 'Sin clientes sin responder.'}</div>`;
+      return;
+    }
     box.innerHTML = items.map(c => {
       const id = convId(c);
       const name = convName(c);
@@ -687,6 +713,7 @@
           <div class="evo-item-name">${enSeg ? '★ ' : ''}${esc(name)}</div>
           <div class="evo-item-text">${esc(convText(c))}</div>
           ${c.etapa ? `<span class="evo-item-etapa">${esc(c.etapa)}</span>` : ''}
+          ${verificarMode ? '<span class="evo-chip evo-chip-verif">⏳ verificar</span>' : ''}
           ${enSeg ? '<span class="evo-chip evo-chip-seg">seguimiento</span>' : ''}
         </div>
       </div>`;

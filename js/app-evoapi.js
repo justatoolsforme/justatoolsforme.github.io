@@ -385,6 +385,7 @@
     ['intervalo_seg', 'Intervalo (seg)'],
     ['saludo_max_reintentos', 'Máx. reintentos'],
     ['saludo_reintento_horas', 'Horas entre reintentos'],
+    ['debounce_datos_seg', 'Espera datos antes de verificar (seg)'],
   ];
 
   function ensureBotPanel() {

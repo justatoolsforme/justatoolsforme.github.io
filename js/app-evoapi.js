@@ -160,6 +160,34 @@
     return true;
   }
 
+  // Autorrelleno del Form Contact al abrir un chat en EVOCHAT: si el lead YA tiene
+  // cédula asignada, carga en el formulario la cédula, los datos y el número (en
+  // segundo plano, sin cambiar de vista). Se hace una vez por lead.
+  let lastAutoFilledLead = null;
+  function autoFillFromLead(lead) {
+    if (!lead || !String(lead.cedula || '').trim()) return;  // sólo si ya tiene cédula
+    const id = lead.id || lead.lead_id || lead.leadId;
+    if (id != null && String(id) === lastAutoFilledLead) return;  // ya rellenado para este lead
+    lastAutoFilledLead = id != null ? String(id) : lastAutoFilledLead;
+    const full = String(lead.nombre || lead.perfil || '').trim();
+    const nombres = String(lead.cli_nombres || '').trim() || (full ? full.split(/\s+/)[0] : '');
+    const apellidos = String(lead.cli_apellidos || '').trim() || (full ? full.split(/\s+/).slice(1).join(' ') : '');
+    fillFromCliente({
+      id,
+      nombres,
+      apellidos,
+      cedula: lead.cedula,
+      telefono: lead.telefono || lead.wa_id,
+      etapa: lead.etapa,
+      nacimiento: lead.cli_nacimiento,
+      entidades: lead.entidades,
+    });
+    if (lead.cli_direccion) setField('fc-direccion', lead.cli_direccion);
+    // No se guarda automáticamente: sólo se rellena. El operador revisa y usa
+    // AgendarEVOAPI / Guardar cuando quiera.
+    showToast('✓ Form Contact rellenado con los datos del cliente (cédula ' + esc(String(lead.cedula)) + ')', 3500);
+  }
+
   // Rellena IPS/nómina/RUC/nacimiento desde /leads/:id/cedula (searchevoci).
   function fillFromCedulaInfo(info) {
     if (!info || typeof info !== 'object') return '';
@@ -712,6 +740,7 @@
           ${lead.telefono ? `<span class="evo-chat-head-sub">${esc(lead.telefono)}</span>` : ''}
         </div>`;
       renderFicha(lead);
+      autoFillFromLead(lead);  // si el lead ya tiene cédula, rellena el Form Contact
       const list = Array.isArray(r?.mensajes) ? r.mensajes.slice(-40) : [];
       if (msgs) msgs.innerHTML = list.map(m => {
         const out = (m.dir || m.direccion) === 'out';

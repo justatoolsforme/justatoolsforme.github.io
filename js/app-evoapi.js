@@ -376,6 +376,7 @@
     ['texto_requisitos_tufi', 'Requisitos TU FINANCIERA (tras el monto)'],
     ['texto_requisitos_serfin', 'Requisitos SERFIN (tras el monto)'],
     ['texto_serfin_sin_liquidacion', 'SERFIN: aclaración si no hay liquidación'],
+    ['texto_informal_factura', 'Informal (sin IPS/nómina/RUC): pregunta factura legal'],
     ['persona_bot', 'Persona / instrucciones del bot'],
     ['texto_autorizacion', 'Texto de autorización (usa [NOMBRE])'],
     ['texto_cierre', 'Mensaje de cierre'],

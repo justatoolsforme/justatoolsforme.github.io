@@ -60,6 +60,15 @@
     },
     actualizarLead: (leadId, cambios) => evoFetch('/evoapi/lead/' + encodeURIComponent(leadId), { method: 'POST', body: { cambios } }),
     enviarMensaje: (leadId, texto, responder = null) => evoFetch('/evoapi/mensaje/' + encodeURIComponent(leadId), { method: 'POST', body: responder ? { texto, responder } : { texto } }),
+    // Bot de seguimiento (Gemini) — control desde Sync
+    bot: {
+      estado: () => evoFetch('/evoapi/bot/estado', { timeoutMs: 75000 }),
+      encender: () => evoFetch('/evoapi/bot/encender', { method: 'POST', body: {} }),
+      apagar: () => evoFetch('/evoapi/bot/apagar', { method: 'POST', body: {} }),
+      log: () => evoFetch('/evoapi/bot/log'),
+      config: (cambios) => evoFetch('/evoapi/bot/config', { method: 'POST', body: cambios || {} }),
+      ejecutar: () => evoFetch('/evoapi/bot/ejecutar', { method: 'POST', body: { confirmar: true } }),
+    },
   };
   window.EvoApi = EvoApi;
 
@@ -328,6 +337,134 @@
     } catch (e) {
       showToast('⚠ Login: ' + (e?.data?.message || e?.data?.error || e.message));
     }
+  }
+
+  // ── UI: panel del bot de seguimiento (Gemini) en Sync ─────────────────────
+  const BOT_TEXTAREAS = [
+    ['texto_saludo', 'Saludo (pide cédula)'],
+    ['texto_saludo_recordatorio', 'Recordatorio del saludo'],
+    ['persona_bot', 'Persona / instrucciones del bot'],
+    ['texto_autorizacion', 'Texto de autorización (usa [NOMBRE])'],
+    ['texto_cierre', 'Mensaje de cierre'],
+  ];
+  const BOT_NUMS = [
+    ['intervalo_seg', 'Intervalo (seg)'],
+    ['saludo_max_reintentos', 'Máx. reintentos'],
+    ['saludo_reintento_horas', 'Horas entre reintentos'],
+  ];
+
+  function ensureBotPanel() {
+    const view = document.getElementById('view-sync');
+    if (!view || document.getElementById('evoapi-bot-panel')) return;
+    const panel = document.createElement('div');
+    panel.id = 'evoapi-bot-panel';
+    panel.className = 'sync-container';
+    panel.style.cssText = 'margin-top:12px;padding:14px;border:1px solid #d8d8d8;border-radius:8px;background:#fafafa';
+    panel.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <h3 style="margin:0">🤖 Bot de seguimiento (Gemini)</h3>
+        <div style="display:flex;gap:8px">
+          <button id="bot-toggle" class="btn btn-primary" type="button">Encender</button>
+          <button id="bot-run" class="btn btn-secondary" type="button" title="Corre un ciclo ahora (envía mensajes reales)">Ejecutar ciclo</button>
+        </div>
+      </div>
+      <div id="bot-status" style="font-size:13px;color:#555;margin:8px 0">Estado: sin comprobar</div>
+      <details style="margin-top:6px">
+        <summary style="cursor:pointer;font-size:13px;color:#444">Ajustes y textos</summary>
+        <div id="bot-config" style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px">
+            <input type="checkbox" id="bot-solo_tufi"> Trabajar a fondo sólo clientes TU FINANCIERA
+          </label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${BOT_NUMS.map(([k, lbl]) => `<label style="font-size:12px;color:#666;display:flex;flex-direction:column;gap:2px">${lbl}
+              <input type="number" id="bot-${k}" min="0" style="width:120px;padding:6px;border:1px solid #ccc;border-radius:4px"></label>`).join('')}
+          </div>
+          ${BOT_TEXTAREAS.map(([k, lbl]) => `<label style="font-size:12px;color:#666;display:flex;flex-direction:column;gap:2px">${lbl}
+            <textarea id="bot-${k}" rows="3" style="padding:6px;border:1px solid #ccc;border-radius:4px;resize:vertical;font:inherit;font-size:12.5px"></textarea></label>`).join('')}
+          <div style="display:flex;gap:8px">
+            <button id="bot-save" class="btn btn-primary btn-sm" type="button">Guardar ajustes</button>
+            <button id="bot-log-refresh" class="btn btn-secondary btn-sm" type="button">Ver actividad</button>
+          </div>
+          <div id="bot-log" style="font-size:12px;color:#555;max-height:200px;overflow:auto;border-top:1px dashed #ddd;padding-top:8px"></div>
+        </div>
+      </details>`;
+    const after = document.getElementById('evoapi-panel');
+    if (after && after.parentNode) after.parentNode.insertBefore(panel, after.nextSibling);
+    else view.appendChild(panel);
+
+    document.getElementById('bot-toggle').addEventListener('click', toggleBot);
+    document.getElementById('bot-run').addEventListener('click', runBot);
+    document.getElementById('bot-save').addEventListener('click', saveBotConfig);
+    document.getElementById('bot-log-refresh').addEventListener('click', loadBotLog);
+    loadBotEstado();
+  }
+
+  let botEnabled = false;
+  function renderBotEstado(d) {
+    botEnabled = !!d.enabled;
+    const st = document.getElementById('bot-status');
+    const btn = document.getElementById('bot-toggle');
+    if (btn) { btn.textContent = botEnabled ? 'Apagar' : 'Encender'; btn.className = 'btn ' + (botEnabled ? 'btn-ghost' : 'btn-primary'); }
+    if (st) {
+      const g = d.gemini || {};
+      const err = d.last_error ? ` · ⚠ ${esc(d.last_error)}` : '';
+      st.innerHTML = `Estado: <b style="color:${botEnabled ? '#2e7d32' : '#b71c1c'}">${botEnabled ? 'ENCENDIDO' : 'apagado'}</b>`
+        + ` · hilo: ${d.running ? 'activo' : 'detenido'}`
+        + ` · tokens Gemini: ${g.disponibles ?? '?'}/${g.tokens ?? '?'}`
+        + (d.stats ? ` · leads: ${d.stats.leads_tocados ?? 0}, mensajes: ${d.stats.mensajes_enviados ?? 0}` : '')
+        + err;
+    }
+    const cfg = d.config || {};
+    const tufi = document.getElementById('bot-solo_tufi'); if (tufi) tufi.checked = (cfg.solo_tufi === '1');
+    [...BOT_NUMS, ...BOT_TEXTAREAS].forEach(([k]) => { const el = document.getElementById('bot-' + k); if (el && cfg[k] != null) el.value = cfg[k]; });
+  }
+
+  async function loadBotEstado() {
+    try { renderBotEstado(await EvoApi.bot.estado()); }
+    catch (e) { const st = document.getElementById('bot-status'); if (st) st.textContent = 'Estado: no disponible (' + (e?.data?.error || e.message) + ')'; }
+  }
+
+  async function toggleBot() {
+    const btn = document.getElementById('bot-toggle'); if (btn) btn.disabled = true;
+    try {
+      const d = botEnabled ? await EvoApi.bot.apagar() : await EvoApi.bot.encender();
+      renderBotEstado(d);
+      showToast(botEnabled ? '🤖 Bot encendido' : '🤖 Bot apagado');
+    } catch (e) { showToast('⚠ ' + (e?.data?.error || e.message)); }
+    finally { if (btn) btn.disabled = false; }
+  }
+
+  async function runBot() {
+    if (!confirm('Correr un ciclo del bot AHORA. Puede enviar mensajes reales a clientes en ventana gratis. ¿Seguir?')) return;
+    const btn = document.getElementById('bot-run'); if (btn) { btn.disabled = true; btn.textContent = 'Ejecutando…'; }
+    try {
+      const r = await EvoApi.bot.ejecutar();
+      const res = r.resumen || {};
+      showToast(`✓ Ciclo: ${res.revisados ?? 0} revisados, ${res.acciones ?? 0} acciones`);
+      if (r.estado) renderBotEstado(r.estado);
+      loadBotLog();
+    } catch (e) { showToast('⚠ ' + (e?.data?.message || e?.data?.error || e.message)); }
+    finally { if (btn) { btn.disabled = false; btn.textContent = 'Ejecutar ciclo'; } }
+  }
+
+  async function saveBotConfig() {
+    const cambios = {};
+    const tufi = document.getElementById('bot-solo_tufi'); if (tufi) cambios.solo_tufi = tufi.checked ? '1' : '0';
+    [...BOT_NUMS, ...BOT_TEXTAREAS].forEach(([k]) => { const el = document.getElementById('bot-' + k); if (el) cambios[k] = el.value; });
+    try { await EvoApi.bot.config(cambios); showToast('✓ Ajustes guardados'); loadBotEstado(); }
+    catch (e) { showToast('⚠ ' + (e?.data?.error || e.message)); }
+  }
+
+  async function loadBotLog() {
+    const box = document.getElementById('bot-log'); if (!box) return;
+    box.innerHTML = 'Cargando…';
+    try {
+      const r = await EvoApi.bot.log();
+      const items = Array.isArray(r.log) ? r.log : [];
+      box.innerHTML = items.length
+        ? items.map(l => `<div>${esc(new Date((l.ts || 0) * 1000).toLocaleString())} · <b>${esc(l.accion)}</b>${l.lead_id ? ' · lead ' + esc(l.lead_id) : ''} ${esc(l.detalle || '')}</div>`).join('')
+        : '<div style="color:#888">Sin actividad.</div>';
+    } catch (e) { box.innerHTML = 'No se pudo cargar: ' + esc(e?.data?.error || e.message); }
   }
 
   // ── UI: botones AgendarEVOAPI / searchevoci en el formulario ───────────────
@@ -724,6 +861,7 @@
 
   function boot() {
     ensureLoginPanel();
+    ensureBotPanel();
     ensureFormButtons();
     ensureEvochatView();
     wireNav();

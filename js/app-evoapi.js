@@ -44,6 +44,7 @@
 
   const EvoApi = {
     estado: () => evoFetch('/evoapi/estado', { timeoutMs: 75000 }),
+    ocrIps: (image) => evoFetch('/evoapi/ocr-ips', { method: 'POST', body: { image }, timeoutMs: 120000 }),
     login: (usuario, clave) => evoFetch('/evoapi/login', { method: 'POST', body: { usuario, clave } }),
     loginCodigo: (pendiente, codigo, recordar = true) => evoFetch('/evoapi/login/codigo', { method: 'POST', body: { pendiente, codigo, recordar } }),
     logout: () => evoFetch('/evoapi/logout', { method: 'POST', body: {} }),
@@ -464,7 +465,7 @@
     try {
       const d = botEnabled ? await EvoApi.bot.apagar() : await EvoApi.bot.encender();
       renderBotEstado(d);
-      showToast(botEnabled ? '🤖 Bot encendido' : '🤖 Bot apagado');
+      showToast(botEnabled ? '🤖 Bot encendido — corriendo primer ciclo…' : '🤖 Bot apagado');
     } catch (e) { showToast('⚠ ' + (e?.data?.error || e.message)); }
     finally { if (btn) btn.disabled = false; }
   }
@@ -935,6 +936,78 @@
   else boot();
   window.addEventListener('tufi:remote-config-changed', () => { const c = cfg(); if (c?.enabled && c?.token) refreshEstado(); });
   window.addEventListener('tufi:remote-ping-status', e => { if (e.detail?.ok) refreshEstado(); });
+
+  // ── Ctrl+V: pegar una captura del portal IPS → OCR local → rellenar form ──
+  // Sólo actúa si el startup está encendido (RemoteSync configurado y habilitado).
+  // El OCR corre en pc-home (gratis, offline); devuelve 4 campos y se disparan las
+  // funciones ya existentes: código de empleador → ID, CECOT → URL boletas, etc.
+  function ocrSetField(id, value, fire) {
+    const el = document.getElementById(id);
+    if (!el || value == null || value === '') return false;
+    el.value = value;
+    if (fire !== false) {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return true;
+  }
+
+  async function ocrImageToDataUrl(file, maxW = 1600) {
+    try {
+      const bmp = await createImageBitmap(file);
+      let w = bmp.width, h = bmp.height;
+      if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+      if (bmp.close) bmp.close();
+      return cv.toDataURL('image/png');
+    } catch {
+      return await new Promise((res, rej) => {
+        const fr = new FileReader();
+        fr.onload = () => res(fr.result);
+        fr.onerror = () => rej(new Error('read_error'));
+        fr.readAsDataURL(file);
+      });
+    }
+  }
+
+  let ocrBusy = false;
+  async function onPasteImage(ev) {
+    const c = cfg();
+    if (!c.enabled || !c.token || !baseUrl()) return;   // startup apagado → ignorar
+    const items = (ev.clipboardData && ev.clipboardData.items) || [];
+    let file = null;
+    for (const it of items) {
+      if (it.type && it.type.indexOf('image/') === 0) { file = it.getAsFile(); break; }
+    }
+    if (!file) return;
+    ev.preventDefault();
+    if (ocrBusy) return;
+    ocrBusy = true;
+    if (typeof showToast === 'function') showToast('🔎 Leyendo captura del IPS…', 60000);
+    try {
+      const dataUrl = await ocrImageToDataUrl(file);
+      const resp = await EvoApi.ocrIps(dataUrl);
+      const campos = (resp && resp.campos) || {};
+      let n = 0;
+      if (ocrSetField('fc-empresa', campos.nombre_empleador)) n++;
+      if (ocrSetField('fc-cecot', campos.acecot)) n++;
+      const fecha = (campos.fecha_nacimiento || '').replace(/-/g, '/');
+      if (ocrSetField('fc-fechanac', fecha)) n++;
+      // El código de empleador dispara el lookup existente → ID Empleador.
+      if (ocrSetField('fc-codempleador', campos.ide_empleador)) n++;
+      if (typeof showToast === 'function') {
+        showToast(n ? `✓ Captura leída — ${n}/4 campos completados` : '⚠ No se reconocieron datos en la imagen', 6000);
+      }
+    } catch (e) {
+      const msg = (e && e.data && e.data.error) || (e && e.message) || 'error';
+      if (typeof showToast === 'function') showToast('⚠ No se pudo leer la captura (' + msg + ')', 7000);
+    } finally {
+      ocrBusy = false;
+    }
+  }
+  document.addEventListener('paste', onPasteImage, true);
 
   console.log('[Tufi] EvoApi loaded');
 })();
